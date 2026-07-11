@@ -34,8 +34,28 @@
   color: #b91c1c;
 }
 
+.user-list,
+.user-list-header {
+  --user-list-columns: 110px 115px minmax(180px, 1fr) 100px 140px 78px 84px;
+}
+
 .user-list article {
-  grid-template-columns: 90px minmax(70px, 0.7fr) minmax(180px, 1.5fr) 100px 140px 78px auto;
+  grid-template-columns: var(--user-list-columns);
+}
+
+.user-list-header {
+  align-items: center;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  border-top: 1px solid #e5e7eb;
+  color: #4b5563;
+  display: grid;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 12px;
+  grid-template-columns: var(--user-list-columns);
+  margin-top: 12px;
+  padding: 11px 0;
 }
 
 .user-history-list article {
@@ -57,6 +77,10 @@
 
 .secondary-inline-action:hover {
   background: #f3f4f6;
+}
+
+.reason-actions {
+  margin-top: 16px;
 }
 
 .user-summary-card {

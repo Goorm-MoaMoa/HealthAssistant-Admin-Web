@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 type UserStatus = '활성' | '비활성' | '탈퇴'
 type StatusFilter = '전체' | UserStatus
@@ -23,6 +23,38 @@ interface AdminUser {
   recentLoginCount: number
   inquiryCount: number
   noticeReadCount: number
+}
+
+interface ApiUser {
+  userId: string
+  email: string
+  nickname: string | null
+  birthDate: string | null
+  height: number | null
+  weight: number | null
+  healthGoal: string | null
+}
+
+function mapApiUser(user: ApiUser): AdminUser {
+  return {
+    id: user.userId,
+    name: user.nickname ?? '-',
+    email: user.email,
+    phone: '-',
+    status: '활성',
+    joinedAt: '-',
+    lastLoginAt: '-',
+    lastLoginIp: '-',
+    accountType: '일반 사용자',
+    signupPath: '-',
+    service: '-',
+    language: '한국어',
+    notification: '-',
+    loginCount: 0,
+    recentLoginCount: 0,
+    inquiryCount: 0,
+    noticeReadCount: 0,
+  }
 }
 
 interface StatusDraft {
@@ -123,6 +155,8 @@ const initialUsers: AdminUser[] = [
   },
 ]
 
+const demoUsers = initialUsers.slice(0, 3)
+
 const statusFilters: StatusFilter[] = ['전체', '활성', '비활성', '탈퇴']
 const statusOptions: UserStatus[] = ['활성', '비활성', '탈퇴']
 const reasonCategories: ReasonCategory[] = ['사용자 요청', '정책 위반', '장기 미접속', '관리 목적']
@@ -137,7 +171,9 @@ function createDraft(user: AdminUser): StatusDraft {
 }
 
 export function AdminUsers() {
-  const [users, setUsers] = useState(initialUsers)
+  const [users, setUsers] = useState(demoUsers)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [histories, setHistories] = useState<UserHistory[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('전체')
@@ -145,6 +181,37 @@ export function AdminUsers() {
   const [selectedUserId, setSelectedUserId] = useState(initialUsers[0].id)
   const [draft, setDraft] = useState<StatusDraft>(() => createDraft(initialUsers[0]))
   const [lastHistory, setLastHistory] = useState<UserHistory | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadUsers() {
+      try {
+        const response = await fetch('/api/users', { signal: controller.signal })
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`)
+        }
+
+        const apiUsers = (await response.json()) as ApiUser[]
+        setUsers([...apiUsers.map(mapApiUser), ...demoUsers])
+        setLoadError(null)
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return
+        }
+
+        setUsers(demoUsers)
+        setLoadError('사용자 목록을 불러오지 못했습니다. 백엔드 서버를 확인해 주세요.')
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    void loadUsers()
+
+    return () => controller.abort()
+  }, [])
 
   const filteredUsers = useMemo(() => {
     const normalizedSearchTerm = searchTerm.trim().toLowerCase()
@@ -251,7 +318,7 @@ export function AdminUsers() {
           <section>
             <h3>기본 정보</h3>
             <dl>
-              <div><dt>닉네임</dt><dd>{selectedUser.name.slice(1)}</dd></div>
+              <div><dt>닉네임</dt><dd>{selectedUser.name}</dd></div>
               <div><dt>전화번호</dt><dd>{selectedUser.phone}</dd></div>
               <div><dt>가입 경로</dt><dd>{selectedUser.signupPath}</dd></div>
               <div><dt>이용 서비스</dt><dd>{selectedUser.service}</dd></div>
@@ -455,7 +522,7 @@ export function AdminUsers() {
           </label>
         </div>
 
-        <div className="detail-actions">
+        <div className="detail-actions reason-actions">
           <button className="secondary-action" type="button" onClick={() => setMode('status-select')}>
             이전
           </button>
@@ -549,7 +616,21 @@ export function AdminUsers() {
         </div>
       </div>
 
-      {filteredUsers.length > 0 ? (
+      <div className="user-list-header" aria-label="사용자 목록 항목">
+        <span>사용자 ID</span>
+        <span>이름</span>
+        <span>이메일</span>
+        <span>가입일</span>
+        <span>최근 접속</span>
+        <span>상태</span>
+        <span>관리</span>
+      </div>
+
+      {isLoading ? (
+        <p className="empty-state">사용자 목록을 불러오는 중입니다.</p>
+      ) : loadError ? (
+        <p className="empty-state" role="alert">{loadError}</p>
+      ) : filteredUsers.length > 0 ? (
         <div className="table-list user-list">
           {filteredUsers.map((user) => (
             <article key={user.id}>
