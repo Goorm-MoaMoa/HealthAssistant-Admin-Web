@@ -1,0 +1,209 @@
+.user-search-row {
+  justify-content: flex-start;
+}
+
+.user-search-row .search-field {
+  flex: 0 1 360px;
+}
+
+.user-search-row .compact-field {
+  flex: 0 0 190px;
+}
+
+.table-list em[data-status='활성'],
+.detail-header em[data-status='활성'],
+.user-summary-card em[data-status='활성'],
+.status-check-grid em[data-status='활성'] {
+  background: #ecfdf3;
+  color: #047857;
+}
+
+.table-list em[data-status='비활성'],
+.detail-header em[data-status='비활성'],
+.user-summary-card em[data-status='비활성'],
+.status-check-grid em[data-status='비활성'] {
+  background: #fff7ed;
+  color: #c2410c;
+}
+
+.table-list em[data-status='탈퇴'],
+.detail-header em[data-status='탈퇴'],
+.user-summary-card em[data-status='탈퇴'],
+.status-check-grid em[data-status='탈퇴'] {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.user-list article {
+  grid-template-columns: 90px minmax(70px, 0.7fr) minmax(180px, 1.5fr) 100px 140px 78px auto;
+}
+
+.user-history-list article {
+  grid-template-columns: 60px minmax(0, 1fr) 140px 150px;
+}
+
+.secondary-inline-action {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  color: #374151;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.secondary-inline-action:hover {
+  background: #f3f4f6;
+}
+
+.user-summary-card {
+  background: #f9fafb;
+  border: 1px solid #edf0f4;
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 16px 0;
+  padding: 16px;
+}
+
+.user-summary-card div {
+  display: grid;
+  gap: 6px;
+}
+
+.user-summary-card span,
+.status-check-grid dt,
+.info-grid dt,
+.result-table dt {
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.user-summary-card strong,
+.status-check-grid dd,
+.info-grid dd,
+.result-table dd {
+  color: #111827;
+  font-size: 14px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.user-summary-card em,
+.status-check-grid em {
+  border-radius: 999px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 800;
+  justify-self: start;
+  padding: 5px 9px;
+}
+
+.info-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 16px 0;
+}
+
+.info-grid section {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.info-grid h3 {
+  color: #111827;
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
+.info-grid dl,
+.result-table {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.info-grid div,
+.result-table div {
+  align-items: center;
+  border-top: 1px solid #edf0f4;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(100px, 0.8fr) minmax(0, 1fr);
+  padding: 10px 0;
+}
+
+.info-grid div:first-child,
+.result-table div:first-child {
+  border-top: 0;
+}
+
+.status-check-grid {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  display: grid;
+  gap: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 16px 0;
+}
+
+.status-check-grid div {
+  border-left: 1px solid #edf0f4;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  padding: 22px 14px;
+  text-align: center;
+}
+
+.status-check-grid div:first-child {
+  border-left: 0;
+}
+
+.result-banner {
+  align-items: center;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 24px;
+}
+
+.result-banner strong {
+  color: #111827;
+  font-size: 24px;
+}
+
+.result-banner span {
+  color: #4b5563;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .info-grid,
+  .status-check-grid,
+  .user-summary-card {
+    grid-template-columns: 1fr;
+  }
+
+  .status-check-grid div {
+    border-left: 0;
+    border-top: 1px solid #edf0f4;
+  }
+
+  .status-check-grid div:first-child {
+    border-top: 0;
+  }
+}

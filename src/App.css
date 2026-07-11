@@ -118,7 +118,8 @@
 }
 
 .login-form button,
-.admin-header button {
+.admin-header button,
+.sidebar-logout {
   background: #111827;
   border: 1px solid #111827;
   border-radius: 6px;
@@ -132,7 +133,8 @@
 }
 
 .login-form button:hover,
-.admin-header button:hover {
+.admin-header button:hover,
+.sidebar-logout:hover {
   background: #374151;
 }
 
@@ -146,6 +148,9 @@
 .sidebar {
   background: #ffffff;
   border-right: 1px solid #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   padding: 16px;
 }
 
@@ -186,6 +191,13 @@
   color: #111827;
 }
 
+.sidebar-logout {
+  font-size: 14px;
+  min-height: 42px;
+  padding: 0 14px;
+  width: 100%;
+}
+
 .dashboard-preview {
   padding: 28px;
 }
@@ -196,6 +208,12 @@
   gap: 16px;
   justify-content: space-between;
   margin-bottom: 24px;
+}
+
+.page-description {
+  color: #6b7280;
+  font-size: 14px;
+  margin: 8px 0 0;
 }
 
 .metric-grid {
@@ -279,6 +297,7 @@
   .sidebar {
     border-bottom: 1px solid #e5e7eb;
     border-right: 0;
+    gap: 16px;
   }
 
   .sidebar-nav {
