@@ -1,0 +1,7 @@
+.notice-filter-row {
+  justify-content: flex-start;
+}
+
+.notice-list article {
+  grid-template-columns: 90px minmax(0, 1.2fr) minmax(120px, 0.8fr) 88px minmax(145px, 1fr) auto;
+}

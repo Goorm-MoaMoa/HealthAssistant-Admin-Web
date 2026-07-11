@@ -2,46 +2,88 @@ import type { ReactNode } from 'react'
 
 type AdminLayoutProps = {
   children: ReactNode
+  currentPath: AdminPath
+  onNavigate: (path: AdminPath) => void
   onLogout: () => void
 }
 
 const menuItems = [
-  { href: '#dashboard', label: '대시보드', isActive: true },
-  { href: '#inquiries', label: '문의/신고' },
-  { href: '#errors', label: '오류 로그' },
-  { href: '#notices', label: '공지사항' },
-  { href: '#users', label: '사용자' },
-]
+  {
+    path: '/admin/dashboard',
+    label: '대시보드',
+    title: '관리자 대시보드',
+    description: '서비스 운영 현황을 한눈에 확인합니다.',
+  },
+  {
+    path: '/admin/inquiries',
+    label: '문의/신고',
+    title: '문의/신고 관리',
+    description: '관리자가 확인해야 할 문의와 신고를 모아봅니다.',
+  },
+  {
+    path: '/admin/errors',
+    label: '오류 로그',
+    title: '오류 로그',
+    description: '서비스에서 발생한 주요 오류를 확인합니다.',
+  },
+  {
+    path: '/admin/notices',
+    label: '공지사항',
+    title: '공지사항 관리',
+    description: '사용자에게 노출할 공지사항을 관리합니다.',
+  },
+  {
+    path: '/admin/users',
+    label: '사용자',
+    title: '사용자 상태 관리',
+    description: '사용자 목록을 확인하고 상태 변경 대상을 관리합니다.',
+  },
+] as const
 
-export function AdminLayout({ children, onLogout }: AdminLayoutProps) {
+export type AdminPath = (typeof menuItems)[number]['path']
+
+export function AdminLayout({ children, currentPath, onNavigate, onLogout }: AdminLayoutProps) {
+  const currentMenu = menuItems.find((item) => item.path === currentPath) ?? menuItems[0]
+
   return (
     <main className="admin-shell">
       <aside className="sidebar">
-        <div className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            H
-          </span>
-          <span>관리자</span>
+        <div>
+          <div className="sidebar-brand">
+            <span className="brand-mark" aria-hidden="true">
+              H
+            </span>
+            <span>관리자</span>
+          </div>
+
+          <nav className="sidebar-nav" aria-label="관리자 메뉴">
+            {menuItems.map((item) => (
+              <a
+                className={item.path === currentPath ? 'active' : undefined}
+                href={item.path}
+                key={item.path}
+                onClick={(event) => {
+                  event.preventDefault()
+                  onNavigate(item.path)
+                }}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
         </div>
 
-        <nav className="sidebar-nav" aria-label="관리자 메뉴">
-          {menuItems.map((item) => (
-            <a className={item.isActive ? 'active' : undefined} href={item.href} key={item.href}>
-              {item.label}
-            </a>
-          ))}
-        </nav>
+        <button className="sidebar-logout" type="button" onClick={onLogout}>
+          로그아웃
+        </button>
       </aside>
 
       <section className="dashboard-preview" id="dashboard">
         <header className="admin-header">
           <div>
-            <p className="eyebrow">A-01 · 관리자 인증 완료</p>
-            <h1>관리자 대시보드</h1>
+            <h1>{currentMenu.title}</h1>
+            <p className="page-description">{currentMenu.description}</p>
           </div>
-          <button type="button" onClick={onLogout}>
-            로그아웃
-          </button>
         </header>
 
         {children}
