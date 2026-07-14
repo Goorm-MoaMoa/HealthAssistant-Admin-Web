@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { appendAuditRecord } from '../state/adminAudit'
 
 type UserStatus = '활성' | '비활성' | '탈퇴'
 type StatusFilter = '전체' | UserStatus
@@ -264,6 +265,7 @@ export function AdminUsers() {
       ),
     )
     setHistories((currentHistories) => [history, ...currentHistories])
+    appendAuditRecord({ moduleCode: 'A-06', moduleName: '사용자 관리', actionType: '사용자 상태 변경', targetType: '사용자', targetId: selectedUser.id, targetName: selectedUser.name, before: selectedUser.status, after: draft.nextStatus, summary: history.memo, relatedPath: '/admin/users', requestMethod: 'PUT', requestPath: `/admin/users/${selectedUser.id}/status`, memo: `${draft.reasonCategory}: ${history.memo}` })
     setLastHistory(history)
     setMode('result')
   }

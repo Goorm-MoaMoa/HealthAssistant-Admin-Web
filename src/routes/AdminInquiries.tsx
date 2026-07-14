@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { appendAuditRecord } from '../state/adminAudit'
 
 type InquiryStatus = '대기' | '확인 중' | '완료'
 
@@ -102,11 +103,13 @@ export function AdminInquiries() {
   }
 
   function saveSelectedInquiry() {
+    if (!selectedInquiry) return
     setInquiries((currentInquiries) =>
       currentInquiries.map((inquiry) =>
         inquiry.id === selectedInquiryId ? { ...inquiry, ...draftInquiry } : inquiry,
       ),
     )
+    appendAuditRecord({ moduleCode: 'A-02', moduleName: '문의/신고 관리', actionType: selectedInquiry.category === '신고' ? '신고 처리' : '문의 답변', targetType: selectedInquiry.category === '신고' ? '신고' : '문의', targetId: selectedInquiry.id, targetName: selectedInquiry.title, before: selectedInquiry.status, after: draftInquiry.status, summary: draftInquiry.response || draftInquiry.memo || '처리 기록 저장', relatedPath: '/admin/inquiries', requestMethod: 'PUT', requestPath: `/admin/inquiries/${selectedInquiry.id}`, memo: draftInquiry.memo })
     setSaveMessage('처리 기록이 저장되었습니다.')
   }
 
