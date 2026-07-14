@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { appendAuditRecord } from '../state/adminAudit'
 
 type ErrorStatus = '미확인' | '분석 중' | '해결' | '보류' | '재발생'
 type UserImpact = '없음' | '있음'
@@ -110,11 +111,13 @@ export function AdminErrors() {
   }
 
   function saveSelectedError() {
+    if (!selectedError) return
     setErrors((currentErrors) =>
       currentErrors.map((error) =>
         error.code === selectedErrorCode ? { ...error, ...draftError } : error,
       ),
     )
+    appendAuditRecord({ moduleCode: 'A-03', moduleName: '오류 로그 관리', actionType: '오류 처리 기록 저장', targetType: '오류 로그', targetId: selectedError.code, targetName: selectedError.message, before: selectedError.status, after: draftError.status, summary: draftError.cause || draftError.memo || '오류 상태 및 담당자 변경', relatedPath: '/admin/errors', requestMethod: 'PUT', requestPath: `/admin/errors/${selectedError.code}`, memo: draftError.memo })
     setSaveMessage('오류 처리 기록이 저장되었습니다.')
   }
 

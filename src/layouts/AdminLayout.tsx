@@ -38,6 +38,36 @@ const menuItems = [
     title: '사용자 상태 관리',
     description: '사용자 목록을 확인하고 상태 변경 대상을 관리합니다.',
   },
+  {
+    path: '/admin/accounts',
+    label: '관리자',
+    title: '관리자 계정 및 권한 관리',
+    description: '관리자 계정을 등록하고 역할과 접근 권한을 관리합니다.',
+  },
+  {
+    path: '/admin/coaching',
+    label: '코칭 콘텐츠',
+    title: '코칭 콘텐츠 관리',
+    description: '메시지·영상·AI 프로젝트 콘텐츠와 노출 조건을 관리합니다.',
+  },
+  {
+    path: '/admin/push',
+    label: '푸시알림',
+    title: '푸시알림 작성 및 발송',
+    description: '푸시알림을 작성하고 대상·발송 일정·결과를 관리합니다.',
+  },
+  {
+    path: '/admin/service-settings',
+    label: '서비스 설정',
+    title: '서비스 설정 및 점검 모드',
+    description: '서비스 운영 상태와 사용자 접근 제한 및 점검 일정을 관리합니다.',
+  },
+  {
+    path: '/admin/history',
+    label: '이력',
+    title: '관리자 작업 이력 조회',
+    description: 'A-01부터 A-10까지 수행된 모든 관리자 작업을 통합 조회합니다.',
+  },
 ] as const
 
 export type AdminPath = (typeof menuItems)[number]['path']

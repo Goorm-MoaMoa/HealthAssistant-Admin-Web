@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { appendAuditRecord } from '../state/adminAudit'
 
 type NoticeStatus = '게시 중' | '예약' | '숨김' | '종료' | '임시 저장'
 type NoticeType = '서비스' | '업데이트' | '이벤트' | '안내'
@@ -162,6 +163,7 @@ export function AdminNotices() {
     }
 
     setNotices((currentNotices) => [nextNotice, ...currentNotices])
+    appendAuditRecord({ moduleCode: 'A-04', moduleName: '공지사항 관리', actionType: status === '임시 저장' ? '공지사항 임시 저장' : '공지사항 등록', targetType: '공지사항', targetId: `NOTICE-${nextNotice.id}`, targetName: nextNotice.title, before: '미등록', after: status, summary: `${nextNotice.target} 대상 ${draftNotice.publishMode}`, relatedPath: '/admin/notices', requestMethod: 'POST', requestPath: '/admin/notices' })
     setDraftNotice(emptyDraft)
     setNoticeMode('list')
     if (status === '임시 저장') {
@@ -212,6 +214,7 @@ export function AdminNotices() {
           : notice,
       ),
     )
+    appendAuditRecord({ moduleCode: 'A-04', moduleName: '공지사항 관리', actionType: '공지사항 수정', targetType: '공지사항', targetId: `NOTICE-${selectedNotice.id}`, targetName: draftNotice.title, before: `${selectedNotice.title} / ${selectedNotice.status}`, after: `${draftNotice.title} / ${nextStatus}`, summary: '공지사항 제목·내용·게시 조건 수정', relatedPath: '/admin/notices', requestMethod: 'PUT', requestPath: `/admin/notices/${selectedNotice.id}` })
     setNoticeMode('detail')
     setSaveMessage('변경된 공지사항 정보가 저장되었습니다.')
   }
@@ -226,6 +229,7 @@ export function AdminNotices() {
         notice.id === selectedNotice.id ? { ...notice, status: '숨김' } : notice,
       ),
     )
+    appendAuditRecord({ moduleCode: 'A-04', moduleName: '공지사항 관리', actionType: '공지사항 숨김', targetType: '공지사항', targetId: `NOTICE-${selectedNotice.id}`, targetName: selectedNotice.title, before: selectedNotice.status, after: '숨김', summary: '공지사항 노출 중지', relatedPath: '/admin/notices', requestMethod: 'PUT', requestPath: `/admin/notices/${selectedNotice.id}` })
     setNoticeMode('detail')
     setSaveMessage('공지사항이 숨김 처리되었습니다.')
   }
@@ -235,6 +239,7 @@ export function AdminNotices() {
       return
     }
 
+    appendAuditRecord({ moduleCode: 'A-04', moduleName: '공지사항 관리', actionType: '공지사항 삭제', targetType: '공지사항', targetId: `NOTICE-${selectedNotice.id}`, targetName: selectedNotice.title, before: selectedNotice.status, after: '삭제', summary: '공지사항 삭제 처리', relatedPath: '/admin/notices', requestMethod: 'DELETE', requestPath: `/admin/notices/${selectedNotice.id}` })
     setNotices((currentNotices) => currentNotices.filter((notice) => notice.id !== selectedNotice.id))
     setSelectedNoticeId(null)
     setNoticeMode('list')
@@ -251,6 +256,7 @@ export function AdminNotices() {
         notice.id === selectedNotice.id ? { ...notice, status: '게시 중' } : notice,
       ),
     )
+    appendAuditRecord({ moduleCode: 'A-04', moduleName: '공지사항 관리', actionType: '공지사항 게시', targetType: '공지사항', targetId: `NOTICE-${selectedNotice.id}`, targetName: selectedNotice.title, before: selectedNotice.status, after: '게시 중', summary: message, relatedPath: '/admin/notices', requestMethod: 'PUT', requestPath: `/admin/notices/${selectedNotice.id}` })
     setNoticeMode('detail')
     setSaveMessage(message)
   }

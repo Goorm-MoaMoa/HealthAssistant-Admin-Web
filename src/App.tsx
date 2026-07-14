@@ -6,10 +6,21 @@ import { AdminInquiries } from './routes/AdminInquiries'
 import { AdminLogin } from './routes/AdminLogin'
 import { AdminNotices } from './routes/AdminNotices'
 import { AdminUsers } from './routes/AdminUsers'
+import { AdminAccounts } from './routes/AdminAccounts'
+import { AdminCoaching } from './routes/AdminCoaching'
+import { AdminPush } from './routes/AdminPush'
+import { AdminServiceSettings } from './routes/AdminServiceSettings'
+import { AdminHistory } from './routes/AdminHistory'
+import { appendAuditRecord } from './state/adminAudit'
 import './App.css'
 import './styles/AdminShared.css'
 import './styles/AdminNotices.css'
 import './styles/AdminUsers.css'
+import './styles/AdminAccounts.css'
+import './styles/AdminCoaching.css'
+import './styles/AdminPush.css'
+import './styles/AdminServiceSettings.css'
+import './styles/AdminHistory.css'
 
 const routeMap = {
   '/admin/dashboard': AdminDashboard,
@@ -17,6 +28,11 @@ const routeMap = {
   '/admin/errors': AdminErrors,
   '/admin/notices': AdminNotices,
   '/admin/users': AdminUsers,
+  '/admin/accounts': AdminAccounts,
+  '/admin/coaching': AdminCoaching,
+  '/admin/push': AdminPush,
+  '/admin/service-settings': AdminServiceSettings,
+  '/admin/history': AdminHistory,
 }
 
 type AdminPath = keyof typeof routeMap
@@ -56,6 +72,7 @@ function App() {
     return (
       <AdminLogin
         onLoginSuccess={() => {
+          appendAuditRecord({ moduleCode: 'A-01', moduleName: '로그인 및 인증', actionType: '관리자 로그인', targetType: '관리자 계정', targetId: 'current-admin', targetName: '관리자', before: '로그아웃', after: '로그인', summary: '관리자 로그인 성공', relatedPath: '/admin/dashboard', requestMethod: 'POST', requestPath: '/admin/login' })
           setIsLoggedIn(true)
           navigateTo(currentPath)
         }}
@@ -68,6 +85,7 @@ function App() {
       currentPath={currentPath}
       onNavigate={navigateTo}
       onLogout={() => {
+        appendAuditRecord({ moduleCode: 'A-01', moduleName: '로그인 및 인증', actionType: '관리자 로그아웃', targetType: '관리자 계정', targetId: 'current-admin', targetName: '관리자', before: '로그인', after: '로그아웃', summary: '관리자 로그아웃', relatedPath: '/admin/dashboard', requestMethod: 'POST', requestPath: '/admin/logout' })
         setIsLoggedIn(false)
         window.history.pushState({}, '', '/admin/login')
       }}
