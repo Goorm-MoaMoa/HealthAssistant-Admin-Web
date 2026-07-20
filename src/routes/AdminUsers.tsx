@@ -34,6 +34,17 @@ interface ApiUser {
   height: number | null
   weight: number | null
   healthGoal: string | null
+  status: string | null
+  phone: string | null
+  createdAt: string | null
+  lastLoginAt: string | null
+  lastLoginIp: string | null
+}
+
+interface ApiResponse<T> {
+  status: number
+  message: string
+  data: T
 }
 
 function mapApiUser(user: ApiUser): AdminUser {
@@ -41,11 +52,11 @@ function mapApiUser(user: ApiUser): AdminUser {
     id: user.userId,
     name: user.nickname ?? '-',
     email: user.email,
-    phone: '-',
-    status: '활성',
-    joinedAt: '-',
-    lastLoginAt: '-',
-    lastLoginIp: '-',
+    phone: user.phone ?? '-',
+    status: user.status === 'INACTIVE' ? '비활성' : user.status === 'WITHDRAWN' ? '탈퇴' : '활성',
+    joinedAt: user.createdAt?.replace('T', ' ').slice(0, 16) ?? '-',
+    lastLoginAt: user.lastLoginAt?.replace('T', ' ').slice(0, 16) ?? '-',
+    lastLoginIp: user.lastLoginIp ?? '-',
     accountType: '일반 사용자',
     signupPath: '-',
     service: '-',
@@ -156,8 +167,6 @@ const initialUsers: AdminUser[] = [
   },
 ]
 
-const demoUsers = initialUsers.slice(0, 3)
-
 const statusFilters: StatusFilter[] = ['전체', '활성', '비활성', '탈퇴']
 const statusOptions: UserStatus[] = ['활성', '비활성', '탈퇴']
 const reasonCategories: ReasonCategory[] = ['사용자 요청', '정책 위반', '장기 미접속', '관리 목적']
@@ -172,7 +181,7 @@ function createDraft(user: AdminUser): StatusDraft {
 }
 
 export function AdminUsers() {
-  const [users, setUsers] = useState(demoUsers)
+  const [users, setUsers] = useState<AdminUser[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [histories, setHistories] = useState<UserHistory[]>([])
@@ -194,15 +203,16 @@ export function AdminUsers() {
           throw new Error(`HTTP ${response.status}`)
         }
 
-        const apiUsers = (await response.json()) as ApiUser[]
-        setUsers([...apiUsers.map(mapApiUser), ...demoUsers])
+        const body = (await response.json()) as ApiResponse<ApiUser[]>
+        const apiUsers = body.data
+        setUsers(apiUsers.map(mapApiUser))
         setLoadError(null)
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
           return
         }
 
-        setUsers(demoUsers)
+        setUsers([])
         setLoadError('사용자 목록을 불러오지 못했습니다. 백엔드 서버를 확인해 주세요.')
       } finally {
         setIsLoading(false)
