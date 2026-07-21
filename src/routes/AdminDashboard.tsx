@@ -1,25 +1,32 @@
-const metrics = [
-  { label: '처리 대기 문의', value: '12' },
-  { label: '오류 로그', value: '3' },
-  { label: '전체 사용자', value: '1,284' },
-]
-
-const activities = [
-  {
-    time: '2025-05-20 14:32',
-    title: '문의 항목 확인 후 처리 완료',
-  },
-  {
-    time: '2025-05-20 14:20',
-    title: '오류 로그 #1008 확인',
-  },
-  {
-    time: '2025-05-20 13:44',
-    title: '공지사항 등록',
-  },
-]
+import { useEffect, useState } from 'react'
+import { getAdminStatistics, type AdminStatistics } from '../api/adminApi'
 
 export function AdminDashboard() {
+  const [statistics, setStatistics] = useState<AdminStatistics | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAdminStatistics(controller.signal)
+      .then((data) => {
+        setStatistics(data)
+        setLoadError(null)
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setStatistics(null)
+        setLoadError('대시보드 통계를 불러오지 못했습니다. 백엔드 서버를 확인해 주세요.')
+      })
+
+    return () => controller.abort()
+  }, [])
+
+  const metrics = [
+    { label: '전체 사용자', value: statistics?.totalUsers.toLocaleString() ?? '-' },
+    { label: '활성 사용자', value: statistics?.activeUsers.toLocaleString() ?? '-' },
+    { label: '오늘 건강 분석', value: statistics?.todayAnalysisResults.toLocaleString() ?? '-' },
+  ]
+
   return (
     <>
       <div className="metric-grid">
@@ -32,15 +39,15 @@ export function AdminDashboard() {
       </div>
 
       <section className="activity-panel">
-        <h2>최근 작업 이력</h2>
-        <ul>
-          {activities.map((activity) => (
-            <li key={`${activity.time}-${activity.title}`}>
-              <span>{activity.time}</span>
-              <strong>{activity.title}</strong>
-            </li>
-          ))}
-        </ul>
+        <h2>분석·코칭 현황</h2>
+        {loadError ? (
+          <p className="empty-state">{loadError}</p>
+        ) : (
+          <ul>
+            <li><span>누적 건강 분석</span><strong>{statistics?.totalAnalysisResults.toLocaleString() ?? '-'}</strong></li>
+            <li><span>누적 코칭 메시지</span><strong>{statistics?.totalCoachingMessages.toLocaleString() ?? '-'}</strong></li>
+          </ul>
+        )}
       </section>
     </>
   )
