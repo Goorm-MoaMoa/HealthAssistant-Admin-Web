@@ -34,6 +34,23 @@ export interface AdminStatistics {
   totalCoachingMessages: number
 }
 
+export interface InquiryCommentApiRecord {
+  commentId: number
+  content: string
+  adminName: string | null
+  createdAt: string
+}
+
+export interface InquiryApiRecord {
+  inquiryId: number
+  title: string
+  content: string
+  status: 'PENDING' | 'ANSWERED'
+  authorName: string | null
+  createdAt: string
+  comments: InquiryCommentApiRecord[]
+}
+
 function requestHeaders(hasBody = false): HeadersInit {
   const headers: Record<string, string> = {}
   const token = localStorage.getItem('adminAccessToken')
@@ -86,5 +103,16 @@ export function createAdminUser(input: { email: string; password: string; name: 
   return adminRequest<AdminApiUser>('/api/admin/users', {
     method: 'POST',
     body: JSON.stringify(input),
+  })
+}
+
+export function getAdminInquiries(signal?: AbortSignal, size = 200) {
+  return adminRequest<PageResponse<InquiryApiRecord>>(`/api/inquiries/admin?page=0&size=${size}&sort=createdAt,desc`, { signal })
+}
+
+export function answerInquiry(inquiryId: number, content: string) {
+  return adminRequest<InquiryCommentApiRecord>(`/api/inquiries/${inquiryId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ content }),
   })
 }
