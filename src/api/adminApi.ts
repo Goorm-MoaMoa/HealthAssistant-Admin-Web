@@ -34,6 +34,14 @@ export interface AdminStatistics {
   totalCoachingMessages: number
 }
 
+export interface CurrentAdmin {
+  sub: string
+  email: string
+  tokenIssuer: string
+  issuedAt: string
+  expiresAt: string
+}
+
 export interface InquiryCommentApiRecord {
   commentId: number
   content: string
@@ -80,6 +88,10 @@ async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T>
 
 export function getAdminStatistics(signal?: AbortSignal) {
   return adminRequest<AdminStatistics>('/api/admin/statistics', { signal })
+}
+
+export function getCurrentAdmin(signal?: AbortSignal) {
+  return adminRequest<CurrentAdmin>('/api/admin/me', { signal })
 }
 
 export function getAdminUsers(signal?: AbortSignal, size = 200) {
