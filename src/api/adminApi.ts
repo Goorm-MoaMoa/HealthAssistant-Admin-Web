@@ -40,6 +40,16 @@ export interface CurrentAdmin {
   tokenIssuer: string
   issuedAt: string
   expiresAt: string
+  roles: string[]
+}
+
+export interface NoticeApiRecord {
+  noticeId: number
+  title: string
+  content: string
+  authorName: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export interface InquiryCommentApiRecord {
@@ -127,4 +137,24 @@ export function answerInquiry(inquiryId: number, content: string) {
     method: 'POST',
     body: JSON.stringify({ content }),
   })
+}
+
+export function getAdminNotices(signal?: AbortSignal, size = 200) {
+  return adminRequest<PageResponse<NoticeApiRecord>>(`/api/notices?page=0&size=${size}&sort=createdAt,desc`, { signal })
+}
+
+export function getAdminNoticeDetail(noticeId: number, signal?: AbortSignal) {
+  return adminRequest<NoticeApiRecord>(`/api/notices/${noticeId}`, { signal })
+}
+
+export function createNotice(input: { title: string; content: string }) {
+  return adminRequest<NoticeApiRecord>('/api/notices', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export function updateNotice(noticeId: number, input: { title: string; content: string }) {
+  return adminRequest<NoticeApiRecord>(`/api/notices/${noticeId}`, { method: 'PUT', body: JSON.stringify(input) })
+}
+
+export function deleteNotice(noticeId: number) {
+  return adminRequest<null>(`/api/notices/${noticeId}`, { method: 'DELETE' })
 }
