@@ -146,6 +146,30 @@ function formatPhoneNumber(value: string) {
 const namePattern = /^[가-힣A-Za-z]{2,30}$/
 const emailPattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
 const phonePattern = /^010-\d{4}-\d{4}$/
+const passwordGuide = '비밀번호는 8자 이상이며 영문 대문자, 소문자, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.'
+
+function passwordValidationMessage(password: string) {
+  if (password.length < 8) return passwordGuide
+  if (!/[A-Z]/.test(password)) return passwordGuide
+  if (!/[a-z]/.test(password)) return passwordGuide
+  if (!/\d/.test(password)) return passwordGuide
+  if (!/[^A-Za-z0-9\s]/.test(password)) return passwordGuide
+  if (/\s/.test(password)) return '비밀번호에는 공백을 사용할 수 없습니다.'
+  return ''
+}
+
+function registrationErrorMessage(error: unknown) {
+  if (!(error instanceof Error)) return '관리자 계정을 등록하지 못했습니다.'
+
+  const message = error.message.toLowerCase()
+  if (message.includes('invalidpassword') || message.includes('password') || message.includes('비밀번호')) {
+    return passwordGuide
+  }
+  if (message.includes('usernameexists') || message.includes('already exists') || message.includes('이미')) {
+    return '이미 등록된 이메일입니다.'
+  }
+  return error.message
+}
 
 export function AdminAccounts() {
   const [accounts, setAccounts] = useState<AdminAccount[]>([])
@@ -248,8 +272,9 @@ export function AdminAccounts() {
       setFormError('휴대전화 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요.')
       return
     }
-    if (draft.password.length < 8) {
-      setFormError('비밀번호는 8자 이상이어야 합니다.')
+    const passwordError = passwordValidationMessage(draft.password)
+    if (passwordError) {
+      setFormError(passwordError)
       return
     }
     if (draft.password !== draft.passwordConfirm) {
@@ -290,7 +315,7 @@ export function AdminAccounts() {
         })
         newAccount = mapApiAccount(created)
       } catch (error) {
-        setFormError(error instanceof Error ? error.message : '관리자 계정을 등록하지 못했습니다.')
+        setFormError(registrationErrorMessage(error))
         return
       }
       setAccounts((current) => [...current, newAccount])
@@ -405,7 +430,8 @@ export function AdminAccounts() {
           <label><span>이름</span><input value={draft.name} maxLength={30} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value.replace(/\s/g, '') }))} placeholder="공백 없이 입력하세요." autoComplete="name" /></label>
           <label><span>이메일</span><input type="email" value={draft.email} onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value.replace(/\s/g, '') }))} placeholder="admin@example.com" autoComplete="email" /></label>
           <label><span>전화번호</span><input type="tel" inputMode="numeric" value={draft.phone} maxLength={13} onChange={(event) => setDraft((current) => ({ ...current, phone: formatPhoneNumber(event.target.value) }))} placeholder="010-0000-0000" autoComplete="tel" /></label>
-          <label><span>비밀번호</span><input type="password" value={draft.password} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} placeholder="8자 이상 입력하세요." /></label>
+          <label><span>비밀번호</span><input type="password" value={draft.password} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} placeholder="대·소문자, 숫자, 특수문자 포함 8자 이상" aria-describedby="admin-password-guide" /></label>
+          <p className="account-password-guide" id="admin-password-guide">{passwordGuide}</p>
           <label><span>비밀번호 확인</span><input type="password" value={draft.passwordConfirm} onChange={(event) => setDraft((current) => ({ ...current, passwordConfirm: event.target.value }))} placeholder="비밀번호를 다시 입력하세요." /></label>
           {formError && <p className="account-form-error" role="alert">{formError}</p>}
           <div className="detail-actions account-form-actions"><button className="secondary-action" type="button" onClick={goToList}>취소</button><button type="button" onClick={validateRegistration}>다음</button></div>
