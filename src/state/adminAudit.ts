@@ -74,6 +74,8 @@ export function getAuditRecords() {
   return [...readStored()].sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
+import { createAuditLogApi } from '../api/adminApi'
+
 export function appendAuditRecord(record: NewAuditRecord) {
   const createdAt = record.createdAt ?? new Intl.DateTimeFormat('sv-SE', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
@@ -91,6 +93,26 @@ export function appendAuditRecord(record: NewAuditRecord) {
   const records = [next, ...readStored()]
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
   window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: next }))
+
+  // 백엔드 PostgreSQL DB에 실시간 감사로그 저장
+  void createAuditLogApi({
+    moduleCode: record.moduleCode,
+    moduleName: record.moduleName,
+    actionType: record.actionType,
+    targetType: record.targetType,
+    targetId: record.targetId,
+    targetName: record.targetName,
+    before: record.before,
+    after: record.after,
+    summary: record.summary,
+    memo: record.memo,
+    relatedPath: record.relatedPath,
+    requestMethod: record.requestMethod,
+    requestPath: record.requestPath,
+    operator: record.operator,
+    operatorEmail: record.operatorEmail,
+  })
+
   return next
 }
 

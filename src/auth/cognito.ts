@@ -45,6 +45,14 @@ export async function beginAdminSignIn(
   email: string,
   password: string,
 ): Promise<AdminSignInStep> {
+  // 기존 세션이 남아있으면 먼저 로그아웃
+  try {
+    await signOut()
+  } catch {
+    // 세션이 없어도 무시
+  }
+  localStorage.removeItem('adminAccessToken')
+
   const result = await signIn({ username: email.trim(), password })
 
   if (result.nextStep.signInStep === 'DONE') {

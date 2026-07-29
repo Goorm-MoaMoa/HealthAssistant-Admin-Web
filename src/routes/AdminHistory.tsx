@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AUDIT_EVENT, getAuditRecords, resetAuditRecords, type AuditRecord } from '../state/adminAudit'
+import { getAuditLogListApi } from '../api/adminApi'
 
 type HistoryMode = 'overview' | 'list' | 'detail' | 'compare' | 'related'
 
@@ -12,8 +13,45 @@ export function AdminHistory() {
   const [filters, setFilters] = useState({ start: '', end: '', module: '전체', action: '전체', result: '전체', operator: '전체', keyword: '' })
   const [page, setPage] = useState(1)
 
+  const fetchBackendLogs = async () => {
+    try {
+      const pageData = await getAuditLogListApi({ size: 200 })
+      if (pageData && pageData.content && pageData.content.length > 0) {
+        const mapped: AuditRecord[] = pageData.content.map((item) => ({
+          id: `HIST-${item.id}`,
+          createdAt: item.createdAt.replace('T', ' ').slice(0, 19),
+          moduleCode: item.moduleCode as any,
+          moduleName: item.moduleName,
+          actionType: item.actionType,
+          targetType: item.targetType || '시스템',
+          targetId: item.targetId || '-',
+          targetName: item.targetName || '-',
+          operator: item.operator || item.operatorEmail,
+          operatorEmail: item.operatorEmail,
+          before: item.before || '-',
+          after: item.after || '-',
+          summary: item.summary || '-',
+          result: (item.result as any) || '성공',
+          ip: item.ip || '127.0.0.1',
+          client: item.client || '-',
+          relatedPath: item.requestPath || '/admin/dashboard',
+          requestMethod: item.requestMethod,
+          requestPath: item.requestPath,
+          memo: item.memo,
+        }))
+        setRecords(mapped)
+      }
+    } catch (e) {
+      console.warn('백엔드 이력 조회 실패 (로컬 데이터 유지):', e)
+    }
+  }
+
   useEffect(() => {
-    const reload = () => setRecords(getAuditRecords())
+    void fetchBackendLogs()
+    const reload = () => {
+      setRecords(getAuditRecords())
+      void fetchBackendLogs()
+    }
     window.addEventListener(AUDIT_EVENT, reload)
     window.addEventListener('storage', reload)
     return () => {

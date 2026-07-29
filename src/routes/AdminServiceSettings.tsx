@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { appendAuditRecord } from '../state/adminAudit'
+import { getServiceSettingApi, updateServiceSettingApi } from '../api/adminApi'
 
 type ServiceMode = 'dashboard' | 'status' | 'schedule' | 'message' | 'history'
 type AccessMode = '전체 사용자 차단' | '일부 기능만 제한'
@@ -28,14 +29,12 @@ interface SettingHistory {
 }
 
 const initialHistory: SettingHistory[] = [
-  { id: 1, createdAt: '2024-05-20 09:00:12', action: '점검 모드 설정 변경', item: '점검 모드', before: '비활성화', after: '활성화', operator: '관리자' },
-  { id: 2, createdAt: '2024-05-20 08:45:33', action: '점검 안내 설정 변경', item: '점검 안내 노출', before: '비노출', after: '노출', operator: '관리자' },
-  { id: 3, createdAt: '2024-05-19 17:22:10', action: '예약 설정 변경', item: '예약 접속 허용', before: '허용', after: '일시 중단', operator: '관리자' },
-  { id: 4, createdAt: '2024-05-19 09:15:05', action: '점검 모드 설정 변경', item: '점검 모드', before: '활성화', after: '비활성화', operator: '관리자' },
+  { id: 1, createdAt: '2025-05-20 09:00:12', action: '점검 모드 설정 변경', item: '점검 모드', before: '비활성화', after: '활성화', operator: '관리자' },
+  { id: 2, createdAt: '2025-05-20 08:45:33', action: '점검 안내 설정 변경', item: '점검 안내 노출', before: '비노출', after: '노출', operator: '관리자' },
 ]
 
 const initialDraft: MaintenanceDraft = {
-  date: '2024-05-20', startTime: '09:00', endTime: '12:00', timezone: '(UTC+09:00) 서울',
+  date: '2025-05-20', startTime: '09:00', endTime: '12:00', timezone: '(UTC+09:00) 서울',
   reason: '', accessMode: '일부 기능만 제한', restrictedFeature: '코칭 콘텐츠 및 푸시알림',
   title: '시스템 점검 안내', message: '보다 나은 서비스를 제공하기 위해 시스템 점검이 진행될 예정입니다.\n이용에 불편을 드려 죄송합니다.',
   recoveryMessage: '점검이 완료되었습니다. 더 나은 서비스로 찾아뵙겠습니다. 감사합니다.',
@@ -65,6 +64,28 @@ export function AdminServiceSettings() {
   const [error, setError] = useState('')
   const duration = formatDuration(draft.startTime, draft.endTime)
 
+  useEffect(() => {
+    getServiceSettingApi()
+      .then((res) => {
+        if (res) {
+          setMaintenanceEnabled(res.maintenanceEnabled ?? false)
+          setDraft({
+            date: res.maintenanceDate || initialDraft.date,
+            startTime: res.startTime || initialDraft.startTime,
+            endTime: res.endTime || initialDraft.endTime,
+            timezone: res.timezone || initialDraft.timezone,
+            reason: res.reason || '',
+            accessMode: (res.accessMode as AccessMode) || initialDraft.accessMode,
+            restrictedFeature: res.restrictedFeature || initialDraft.restrictedFeature,
+            title: res.noticeTitle || initialDraft.title,
+            message: res.noticeMessage || initialDraft.message,
+            recoveryMessage: res.recoveryMessage || initialDraft.recoveryMessage,
+          })
+        }
+      })
+      .catch((e) => console.warn('서비스 설정 조회 실패 (기본값 사용):', e))
+  }, [])
+
   function addHistory(before: string, after: string, action = '점검 모드 설정 변경', item = '점검 모드') {
     const now = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date())
     setHistories(current => [{ id: Math.max(...current.map(history => history.id), 0) + 1, createdAt: now, action, item, before, after, operator: '관리자' }, ...current])
@@ -88,21 +109,47 @@ export function AdminServiceSettings() {
     setMode('message')
   }
 
-  function applyMaintenance() {
+  async function applyMaintenance() {
     if (!draft.title.trim() || !draft.message.trim()) {
       setError('안내 제목과 본문을 입력해 주세요.')
       return
     }
     const before = maintenanceEnabled ? '활성화' : '비활성화'
     setMaintenanceEnabled(true)
+
+    try {
+      await updateServiceSettingApi({
+        maintenanceEnabled: true,
+        maintenanceDate: draft.date,
+        startTime: draft.startTime,
+        endTime: draft.endTime,
+        timezone: draft.timezone,
+        reason: draft.reason,
+        accessMode: draft.accessMode,
+        restrictedFeature: draft.restrictedFeature,
+        noticeTitle: draft.title,
+        noticeMessage: draft.message,
+        recoveryMessage: draft.recoveryMessage,
+      })
+    } catch (e: any) {
+      console.warn('서비스 설정 백엔드 저장 실패:', e)
+    }
+
     addHistory(before, '활성화')
     addHistory('비노출', '노출', '점검 안내 설정 변경', '점검 안내 노출')
     setError('')
     setMode('history')
   }
 
-  function disableMaintenance() {
-    if (maintenanceEnabled) addHistory('활성화', '비활성화')
+  async function disableMaintenance() {
+    if (maintenanceEnabled) {
+      addHistory('활성화', '비활성화')
+      try {
+        await updateServiceSettingApi({ maintenanceEnabled: false })
+      } catch (e) {
+        console.warn('점검 해제 실패:', e)
+      }
+    }
     setMaintenanceEnabled(false)
   }
 

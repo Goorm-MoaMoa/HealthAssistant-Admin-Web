@@ -108,7 +108,11 @@ export function AdminUsers() {
     async function loadUsers() {
       try {
         const page = await getAdminUsers(controller.signal)
-        setUsers(page.content.map(mapApiUser))
+        const adminRoleList = ['SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN']
+        const generalAppUsers = page.content.filter(
+          (user) => !user.roles || !user.roles.some((role) => adminRoleList.includes(role)),
+        )
+        setUsers(generalAppUsers.map(mapApiUser))
         setLoadError(null)
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
