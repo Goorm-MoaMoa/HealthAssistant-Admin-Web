@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  createAdminUser,
+  createAdminAccountApi,
   getAdminUsers,
+  updateAdminUserPermissionsApi,
   updateAdminUserRoles,
   updateAdminUserStatus,
   type AdminApiUser,
@@ -277,6 +278,11 @@ export function AdminAccounts() {
       setFormError(passwordError)
       return
     }
+    const cognitoPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/
+    if (!cognitoPasswordRegex.test(draft.password)) {
+      setFormError('비밀번호는 대문자, 소문자, 숫자, 특수문자(@$!%*?&)를 포함하여 8자 이상이어야 합니다. (예: Admin1234!)')
+      return
+    }
     if (draft.password !== draft.passwordConfirm) {
       setFormError('비밀번호 확인이 일치하지 않습니다.')
       return
@@ -302,16 +308,28 @@ export function AdminAccounts() {
     }))
   }
 
+const permissionCodeMap: Record<Permission, string> = {
+  '대시보드 조회': 'DASHBOARD_READ',
+  '공지사항 관리': 'NOTICE_MANAGE',
+  '사용자 관리': 'USER_MANAGE',
+  '시스템 관리': 'SERVICE_SETTING',
+  '로그 관리': 'ERROR_LOG_MANAGE',
+  '작업 이력 조회': 'AUDIT_LOG_READ',
+}
+
   async function saveAccount() {
     const createdAt = currentDateTime()
+    const mappedPermCodes = draft.permissions.map((p) => permissionCodeMap[p]).filter(Boolean)
+
     if (isRegistering) {
       let newAccount: AdminAccount
       try {
-        const created = await createAdminUser({
+        const created = await createAdminAccountApi({
           name: draft.name.trim(),
           email: draft.email.trim().toLowerCase(),
           password: draft.password,
           roles: [roleCodes[draft.role]],
+          permissions: mappedPermCodes,
         })
         newAccount = mapApiAccount(created)
       } catch (error) {
@@ -336,6 +354,7 @@ export function AdminAccounts() {
         await Promise.all([
           updateAdminUserRoles(selectedAccount.id, [roleCodes[draft.role]]),
           updateAdminUserStatus(selectedAccount.id, draft.status === '비활성' ? 'INACTIVE' : draft.status === '탈퇴' ? 'WITHDRAWN' : 'ACTIVE'),
+          updateAdminUserPermissionsApi(selectedAccount.id, mappedPermCodes),
         ])
       } catch (error) {
         setFormError(error instanceof Error ? error.message : '관리자 정보를 저장하지 못했습니다.')
@@ -414,6 +433,7 @@ export function AdminAccounts() {
           <span className="setting-title">권한 설정</span>
           <div className="permission-list">{permissions.map((permission) => <label key={permission}><input type="checkbox" checked={draft.permissions.includes(permission)} onChange={() => togglePermission(permission)} /><span>{permission}</span></label>)}</div>
         </div>
+        {formError && <p className="account-form-error" role="alert" style={{ color: '#e53e3e', margin: '12px 0 0', fontWeight: 'bold' }}>{formError}</p>}
         <div className="detail-actions account-form-actions">
           <button className="secondary-action" type="button" onClick={() => setMode(isRegistering ? 'register' : 'detail')}>이전</button>
           <button type="button" onClick={saveAccount}>저장</button>

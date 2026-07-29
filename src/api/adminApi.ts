@@ -24,6 +24,7 @@ export interface AdminApiUser {
   createdAt: string | null
   lastLoginAt: string | null
   roles: string[] | null
+  permissions: string[] | null
 }
 
 export interface AdminStatistics {
@@ -40,7 +41,8 @@ export interface CurrentAdmin {
   tokenIssuer: string
   issuedAt: string
   expiresAt: string
-  roles: string[]
+  roles?: string[]
+  permissions?: string[]
 }
 
 export interface NoticeApiRecord {
@@ -69,9 +71,21 @@ export interface InquiryApiRecord {
   comments: InquiryCommentApiRecord[]
 }
 
-function requestHeaders(hasBody = false): HeadersInit {
+import { fetchAuthSession } from 'aws-amplify/auth'
+
+async function requestHeaders(hasBody = false): Promise<HeadersInit> {
   const headers: Record<string, string> = {}
-  const token = localStorage.getItem('adminAccessToken')
+  let token: string | undefined
+
+  try {
+    const session = await fetchAuthSession()
+    token = session.tokens?.idToken?.toString()
+    if (token) {
+      localStorage.setItem('adminAccessToken', token)
+    }
+  } catch {
+    token = localStorage.getItem('adminAccessToken') || undefined
+  }
 
   if (hasBody) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -80,13 +94,19 @@ function requestHeaders(hasBody = false): HeadersInit {
 }
 
 async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const defaultHeaders = await requestHeaders(init.body !== undefined)
   const response = await fetch(path, {
     ...init,
     headers: {
-      ...requestHeaders(init.body !== undefined),
+      ...defaultHeaders,
       ...init.headers,
     },
   })
+
+  if (response.status === 401) {
+    localStorage.removeItem('adminAccessToken')
+    throw new Error('인증 세션이 만료되었습니다. 다시 로그인해 주세요.')
+  }
 
   const body = (await response.json().catch(() => null)) as ApiResponse<T> | null
   if (!response.ok || !body) {
@@ -121,10 +141,23 @@ export function updateAdminUserRoles(userId: string, roles: string[]) {
   })
 }
 
-export function createAdminUser(input: { email: string; password: string; name: string; roles: string[] }) {
+export function createAdminAccountApi(input: {
+  name: string
+  email: string
+  password?: string
+  roles?: string[]
+  permissions?: string[]
+}) {
   return adminRequest<AdminApiUser>('/api/admin/users', {
     method: 'POST',
     body: JSON.stringify(input),
+  })
+}
+
+export function updateAdminUserPermissionsApi(userId: string, permissions: string[]) {
+  return adminRequest<null>(`/api/admin/users/${userId}/permissions`, {
+    method: 'PUT',
+    body: JSON.stringify(permissions),
   })
 }
 
@@ -157,4 +190,108 @@ export function updateNotice(noticeId: number, input: { title: string; content: 
 
 export function deleteNotice(noticeId: number) {
   return adminRequest<null>(`/api/notices/${noticeId}`, { method: 'DELETE' })
+}
+
+
+
+export interface ServiceSettingApiRecord {
+  settingId: number
+  maintenanceEnabled: boolean
+  maintenanceDate: string
+  startTime: string
+  endTime: string
+  timezone: string
+  reason: string
+  accessMode: string
+  restrictedFeature: string
+  noticeTitle: string
+  noticeMessage: string
+  recoveryMessage: string
+  updatedBy: string
+  updatedAt: string
+}
+
+export function getServiceSettingApi(signal?: AbortSignal) {
+  return adminRequest<ServiceSettingApiRecord>('/api/admin/service-settings', { signal })
+}
+
+export function updateServiceSettingApi(input: Partial<ServiceSettingApiRecord>) {
+  return adminRequest<ServiceSettingApiRecord>('/api/admin/service-settings', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+export interface AuditLogApiRecord {
+  id: number
+  moduleCode: string
+  moduleName: string
+  actionType: string
+  targetType: string
+  targetId: string
+  targetName: string
+  before: string
+  after: string
+  summary: string
+  operator: string
+  operatorEmail: string
+  ip: string
+  client: string
+  requestMethod: string
+  requestPath: string
+  result: string
+  memo: string
+  createdAt: string
+}
+
+export function getAuditLogListApi(params?: {
+  startDate?: string
+  endDate?: string
+  moduleCode?: string
+  actionType?: string
+  result?: string
+  operator?: string
+  keyword?: string
+  page?: number
+  size?: number
+}, signal?: AbortSignal) {
+  const query = new URLSearchParams()
+  if (params?.startDate) query.append('startDate', params.startDate)
+  if (params?.endDate) query.append('endDate', params.endDate)
+  if (params?.moduleCode) query.append('moduleCode', params.moduleCode)
+  if (params?.actionType) query.append('actionType', params.actionType)
+  if (params?.result) query.append('result', params.result)
+  if (params?.operator) query.append('operator', params.operator)
+  if (params?.keyword) query.append('keyword', params.keyword)
+  query.append('page', String(params?.page ?? 0))
+  query.append('size', String(params?.size ?? 50))
+  query.append('sort', 'createdAt,desc')
+
+  return adminRequest<PageResponse<AuditLogApiRecord>>(`/api/admin/audit-logs?${query.toString()}`, { signal })
+}
+
+export function createAuditLogApi(input: {
+  moduleCode: string
+  moduleName: string
+  actionType: string
+  targetType?: string
+  targetId?: string
+  targetName?: string
+  before?: string
+  after?: string
+  summary?: string
+  memo?: string
+  relatedPath?: string
+  requestMethod?: string
+  requestPath?: string
+  operator?: string
+  operatorEmail?: string
+}) {
+  return adminRequest<AuditLogApiRecord>('/api/admin/audit-logs', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  }).catch((e) => {
+    console.warn('감사로그 백엔드 전송 오류 (무시됨):', e)
+    return null
+  })
 }
