@@ -68,6 +68,7 @@ export interface InquiryApiRecord {
   status: 'PENDING' | 'ANSWERED'
   authorName: string | null
   createdAt: string
+  memo?: string
   comments: InquiryCommentApiRecord[]
 }
 
@@ -169,6 +170,13 @@ export function answerInquiry(inquiryId: number, content: string) {
   return adminRequest<InquiryCommentApiRecord>(`/api/inquiries/${inquiryId}/comments`, {
     method: 'POST',
     body: JSON.stringify({ content }),
+  })
+}
+
+export function updateInquiryMemoApi(inquiryId: number, memo: string) {
+  return adminRequest<null>(`/api/inquiries/admin/${inquiryId}/memo`, {
+    method: 'PUT',
+    body: JSON.stringify({ memo }),
   })
 }
 

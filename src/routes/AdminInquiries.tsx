@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { answerInquiry, getAdminInquiries, type InquiryApiRecord } from '../api/adminApi'
+import { answerInquiry, getAdminInquiries, updateInquiryMemoApi, type InquiryApiRecord } from '../api/adminApi'
 import { appendAuditRecord } from '../state/adminAudit'
 
 type InquiryStatus = '대기' | '확인 중' | '완료'
@@ -43,7 +43,7 @@ function mapApiInquiry(inquiry: InquiryApiRecord): Inquiry {
     createdAt: inquiry.createdAt.replace('T', ' ').slice(0, 16),
     content,
     response: inquiry.comments.at(-1)?.content ?? '',
-    memo: '',
+    memo: inquiry.memo ?? '',
   }
 }
 
@@ -105,21 +105,32 @@ export function AdminInquiries() {
 
   async function saveSelectedInquiry() {
     if (!selectedInquiry) return
-    if (!draftInquiry.response.trim()) {
-      setSaveMessage('답변 내용을 입력해 주세요.')
-      return
-    }
     setIsSaving(true)
     try {
       const inquiryId = Number(selectedInquiry.id.replace('INQ-', ''))
-      await answerInquiry(inquiryId, draftInquiry.response.trim())
-    setInquiries((currentInquiries) =>
-      currentInquiries.map((inquiry) =>
-          inquiry.id === selectedInquiryId ? { ...inquiry, response: draftInquiry.response.trim(), status: '완료' } : inquiry,
-      ),
-    )
-      appendAuditRecord({ moduleCode: 'A-02', moduleName: '문의/신고 관리', actionType: '문의 답변', targetType: '문의', targetId: selectedInquiry.id, targetName: selectedInquiry.title, before: selectedInquiry.status, after: '완료', summary: draftInquiry.response.trim(), relatedPath: '/admin/inquiries', requestMethod: 'POST', requestPath: `/api/inquiries/${inquiryId}/comments`, memo: '' })
-      setSaveMessage('답변이 등록되었습니다.')
+      let updatedResponse = selectedInquiry.response
+      let updatedStatus = selectedInquiry.status
+
+      if (draftInquiry.response.trim() && draftInquiry.response !== selectedInquiry.response) {
+        await answerInquiry(inquiryId, draftInquiry.response.trim())
+        updatedResponse = draftInquiry.response.trim()
+        updatedStatus = '완료'
+        appendAuditRecord({ moduleCode: 'A-02', moduleName: '문의/신고 관리', actionType: '문의 답변', targetType: '문의', targetId: selectedInquiry.id, targetName: selectedInquiry.title, before: selectedInquiry.status, after: '완료', summary: updatedResponse, relatedPath: '/admin/inquiries', requestMethod: 'POST', requestPath: `/api/inquiries/${inquiryId}/comments`, memo: '' })
+      }
+
+      if (draftInquiry.memo !== selectedInquiry.memo) {
+        await updateInquiryMemoApi(inquiryId, draftInquiry.memo)
+        appendAuditRecord({ moduleCode: 'A-02', moduleName: '문의/신고 관리', actionType: '내부 메모 수정', targetType: '문의', targetId: selectedInquiry.id, targetName: selectedInquiry.title, before: selectedInquiry.memo, after: draftInquiry.memo, summary: '내부 메모 수정', relatedPath: '/admin/inquiries', requestMethod: 'PUT', requestPath: `/api/inquiries/admin/${inquiryId}/memo`, memo: '' })
+      }
+
+      setInquiries((currentInquiries) =>
+        currentInquiries.map((inquiry) =>
+          inquiry.id === selectedInquiryId
+            ? { ...inquiry, response: updatedResponse, status: updatedStatus, memo: draftInquiry.memo }
+            : inquiry,
+        ),
+      )
+      setSaveMessage('저장되었습니다.')
     } catch (error) {
       setSaveMessage(error instanceof Error ? error.message : '답변 등록에 실패했습니다.')
     } finally {
@@ -178,11 +189,10 @@ export function AdminInquiries() {
             </label>
 
             <label>
-              <span>내부 메모 (현재 API 미지원)</span>
+              <span>내부 메모</span>
               <textarea
-                disabled
                 onChange={(event) => updateDraft({ memo: event.target.value })}
-                placeholder="백엔드 지원 후 사용할 수 있습니다."
+                placeholder="관리자 전용 내부 메모를 작성할 수 있습니다."
                 rows={4}
                 value={draftInquiry.memo}
               />
@@ -210,7 +220,7 @@ export function AdminInquiries() {
               </select>
             </label>
             <button disabled={isSaving} type="button" onClick={() => void saveSelectedInquiry()}>
-              {isSaving ? '등록 중...' : '답변 등록'}
+              {isSaving ? '저장 중...' : '저장하기'}
             </button>
           </div>
 
