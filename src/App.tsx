@@ -174,10 +174,22 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
     setPreviousPath(null)
   }
 
+  function resetNavigationToDashboard() {
+    const dashboardPath: AdminPath = '/admin/dashboard'
+    window.history.replaceState({}, '', dashboardPath)
+    setCurrentPath(dashboardPath)
+    setPreviousPath(null)
+  }
+
   function logoutAdmin() {
     appendAuditRecord({ moduleCode: 'A-01', moduleName: '로그인 및 인증', actionType: '관리자 로그아웃', targetType: '관리자 계정', targetId: 'current-admin', targetName: '관리자', before: '로그인', after: '로그아웃', summary: '관리자 로그아웃', relatedPath: '/admin/dashboard', requestMethod: 'POST', requestPath: '/admin/logout' })
     void endAdminSession()
-    window.history.pushState({}, '', '/admin/login')
+    setAdminPermissions([])
+    setAdminRoles([])
+    setCurrentAdminEmail('')
+    setCurrentPath('/admin/dashboard')
+    setPreviousPath(null)
+    window.history.replaceState({}, '', '/admin/login')
   }
 
   if (isCheckingSession) {
@@ -188,7 +200,6 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
     return (
       <AdminLogin
         onLoginSuccess={async () => {
-          setIsLoggedIn(true)
           try {
             const adminData = await getCurrentAdmin()
             console.log('[DEBUG] 로그인 - adminData:', JSON.stringify(adminData))
@@ -201,7 +212,8 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
           } catch (err) {
             console.error('[DEBUG] 로그인 후 getCurrentAdmin 실패:', err)
           }
-          navigateTo(currentPath)
+          resetNavigationToDashboard()
+          setIsLoggedIn(true)
         }}
       />
     )
