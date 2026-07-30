@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { appendAuditRecord } from '../state/adminAudit'
-import { getServiceSettingApi, updateServiceSettingApi } from '../api/adminApi'
-
+import { appendAuditRecord, getCurrentAdminEmail } from '../state/adminAudit'
+import { getServiceSettingApi, updateServiceSettingApi, getHealthCheck, getMaintenanceSchedules, createMaintenanceSchedule } from '../api/adminApi'
+import type { HealthCheckResult, MaintenanceScheduleRecord } from '../api/adminApi'
 type ServiceMode = 'dashboard' | 'status' | 'schedule' | 'message' | 'history'
 type AccessMode = '전체 사용자 차단' | '일부 기능만 제한'
 
@@ -60,6 +60,8 @@ export function AdminServiceSettings() {
   const [maintenanceEnabled, setMaintenanceEnabled] = useState(false)
   const [draft, setDraft] = useState<MaintenanceDraft>(initialDraft)
   const [histories, setHistories] = useState(initialHistory)
+  const [healthData, setHealthData] = useState<HealthCheckResult | null>(null)
+  const [schedules, setSchedules] = useState<MaintenanceScheduleRecord[]>([])
   const [decision, setDecision] = useState({ scheduled: false, impactMinimized: false, stable: true })
   const [error, setError] = useState('')
   const duration = formatDuration(draft.startTime, draft.endTime)
@@ -84,11 +86,23 @@ export function AdminServiceSettings() {
         }
       })
       .catch((e) => console.warn('서비스 설정 조회 실패 (기본값 사용):', e))
+      
+    getHealthCheck()
+      .then(res => {
+        if (res) setHealthData(res)
+      })
+      .catch(e => console.warn('상태 조회 실패:', e))
+      
+    getMaintenanceSchedules()
+      .then(res => {
+        if (res) setSchedules(res)
+      })
+      .catch(e => console.warn('점검일정 조회 실패:', e))
   }, [])
 
   function addHistory(before: string, after: string, action = '점검 모드 설정 변경', item = '점검 모드') {
     const now = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date())
-    setHistories(current => [{ id: Math.max(...current.map(history => history.id), 0) + 1, createdAt: now, action, item, before, after, operator: '관리자' }, ...current])
+    setHistories(current => [{ id: Math.max(...current.map(history => history.id), 0) + 1, createdAt: now, action, item, before, after, operator: getCurrentAdminEmail() }, ...current])
     appendAuditRecord({ moduleCode: 'A-10', moduleName: '서비스 설정', actionType: action, targetType: '서비스 설정', targetId: `MAINT-${Date.now()}`, targetName: item, before, after, summary: `${item}: ${before} → ${after}`, relatedPath: '/admin/service-settings', requestMethod: 'POST', requestPath: '/admin/service-settings/maintenance', memo: draft.reason || '서비스 설정 화면에서 수행된 작업입니다.' })
   }
 
@@ -131,6 +145,18 @@ export function AdminServiceSettings() {
         noticeMessage: draft.message,
         recoveryMessage: draft.recoveryMessage,
       })
+      
+      await createMaintenanceSchedule({
+        date: draft.date,
+        startTime: draft.startTime,
+        endTime: draft.endTime,
+        memo: draft.reason
+      })
+      
+      // refresh schedules
+      const res = await getMaintenanceSchedules()
+      if (res) setSchedules(res)
+      
     } catch (e: any) {
       console.warn('서비스 설정 백엔드 저장 실패:', e)
     }
@@ -155,7 +181,7 @@ export function AdminServiceSettings() {
 
   if (mode === 'status') {
     return <section className="content-panel service-panel"><ServiceHeading code="A-10-2" title="현재 운영 상태" description="서비스의 현재 운영 상태를 확인하고 점검 모드 변경 필요성을 검토하세요." />
-      <div className="service-status-layout"><div><div className="current-status-card"><section><span>현재 서비스 상태</span><div className="large-status"><b>✓</b><div><strong>정상 운영</strong><small>모든 서비스가 안정적으로 운영 중입니다.</small></div></div></section><section><span>현재 점검 모드</span><div className="large-status"><b className={maintenanceEnabled ? 'on' : ''}>{maintenanceEnabled ? 'ON' : 'OFF'}</b><div><strong>{maintenanceEnabled ? '활성화' : '비활성화'}</strong><small>점검 모드가 {maintenanceEnabled ? '활성화' : '해제'}되어 있습니다.</small></div></div></section></div><div className="health-grid"><article><span>API 상태</span><strong>정상</strong><small>평균 응답 시간 120ms</small></article><article><span>DB 상태</span><strong>정상</strong><small>평균 쿼리 시간 18ms</small></article><article><span>푸시 상태</span><strong>정상</strong><small>최근 성공률 99.8%</small></article><article><span>예약 점검</span><strong>없음</strong><small>예정된 점검이 없습니다.</small></article></div><div className="recent-setting"><h3>최근 설정 변경 이력</h3>{histories.slice(0,4).map(history => <div key={history.id}><span>{history.createdAt}</span><span>{history.item}</span><span>{history.before} → {history.after}</span><span>{history.operator}</span></div>)}</div></div><aside className="decision-card"><h3>점검 모드 변경 검토</h3><p>아래 항목을 확인하고 점검 모드 전환 필요성을 검토하세요.</p><DecisionRow title="예정된 점검 여부" value={decision.scheduled} onChange={value => setDecision(current => ({ ...current, scheduled: value }))} /><DecisionRow title="사용자 영향 최소화 가능 여부" value={decision.impactMinimized} onChange={value => setDecision(current => ({ ...current, impactMinimized: value }))} /><DecisionRow title="주요 서비스 상태 안정성 여부" value={decision.stable} onChange={value => setDecision(current => ({ ...current, stable: value }))} /><div className="service-note">점검이 필요하면 전환 검토를 진행하고, 필요하지 않으면 현재 설정을 유지합니다.</div><div className="decision-actions"><button onClick={() => setMode('dashboard')}>아니요, 유지</button><button className="dark" onClick={() => setMode('schedule')}>예, 점검 모드로 전환 검토</button></div></aside></div>
+      <div className="service-status-layout"><div><div className="current-status-card"><section><span>현재 서비스 상태</span><div className="large-status"><b>✓</b><div><strong>정상 운영</strong><small>모든 서비스가 안정적으로 운영 중입니다.</small></div></div></section><section><span>현재 점검 모드</span><div className="large-status"><b className={maintenanceEnabled ? 'on' : ''}>{maintenanceEnabled ? 'ON' : 'OFF'}</b><div><strong>{maintenanceEnabled ? '활성화' : '비활성화'}</strong><small>점검 모드가 {maintenanceEnabled ? '활성화' : '해제'}되어 있습니다.</small></div></div></section></div><div className="health-grid"><article><span>API 상태</span><strong>{healthData?.api?.status || '정상'}</strong><small>평균 응답 시간 {healthData?.api?.responseTime || '120ms'}</small></article><article><span>DB 상태</span><strong>{healthData?.database?.status || '정상'}</strong><small>평균 쿼리 시간 {healthData?.database?.responseTime || '18ms'}</small></article><article><span>푸시 상태</span><strong>{healthData?.pushService?.status || '정상'}</strong><small>최근 성공률 {healthData?.pushService?.successRate || '99.8%'}</small></article><article><span>예약 점검</span><strong>없음</strong><small>예정된 점검이 없습니다.</small></article></div><div className="recent-setting"><h3>최근 설정 변경 이력</h3>{histories.slice(0,4).map(history => <div key={history.id}><span>{history.createdAt}</span><span>{history.item}</span><span>{history.before} → {history.after}</span><span>{history.operator}</span></div>)}</div></div><aside className="decision-card"><h3>점검 모드 변경 검토</h3><p>아래 항목을 확인하고 점검 모드 전환 필요성을 검토하세요.</p><DecisionRow title="예정된 점검 여부" value={decision.scheduled} onChange={value => setDecision(current => ({ ...current, scheduled: value }))} /><DecisionRow title="사용자 영향 최소화 가능 여부" value={decision.impactMinimized} onChange={value => setDecision(current => ({ ...current, impactMinimized: value }))} /><DecisionRow title="주요 서비스 상태 안정성 여부" value={decision.stable} onChange={value => setDecision(current => ({ ...current, stable: value }))} /><div className="service-note">점검이 필요하면 전환 검토를 진행하고, 필요하지 않으면 현재 설정을 유지합니다.</div><div className="decision-actions"><button onClick={() => setMode('dashboard')}>아니요, 유지</button><button className="dark" onClick={() => setMode('schedule')}>예, 점검 모드로 전환 검토</button></div></aside></div>
     </section>
   }
 
@@ -171,7 +197,7 @@ export function AdminServiceSettings() {
     return <section className="content-panel service-panel"><div className="service-title-row"><ServiceHeading code="A-10-5" title="서비스 설정 작업 이력" /><button className="secondary-inline-action" onClick={() => setMode('dashboard')}>서비스 설정</button></div><div className="service-success">✓ <strong>점검 모드 설정 변경이 저장되었습니다.</strong></div><div className="history-filters"><input type="date" defaultValue="2024-05-18" /><span>~</span><input type="date" defaultValue="2024-05-20" /><select><option>전체 작업 유형</option><option>점검 모드 설정 변경</option><option>점검 안내 설정 변경</option></select><select><option>전체 설정 항목</option><option>점검 모드</option><option>점검 안내 노출</option></select><button>조회</button></div><div className="service-history-table"><div><strong>작업 일시</strong><strong>작업 유형</strong><strong>설정 항목</strong><strong>변경 전</strong><strong>변경 후</strong><strong>작업자</strong><strong>결과</strong></div>{histories.map(history => <div key={history.id}><span>{history.createdAt}</span><span>{history.action}</span><span>{history.item}</span><span>{history.before}</span><span>{history.after}</span><span>{history.operator}</span><span>성공</span></div>)}</div><div className="recent-summary"><h3>최근 완료 작업 요약</h3><span>작업 유형 <strong>{histories[0]?.action}</strong></span><span>설정 항목 <strong>{histories[0]?.item}</strong></span><span>적용 내용 <strong>{histories[0]?.before} → {histories[0]?.after}</strong></span><span>작업자 <strong>{histories[0]?.operator}</strong></span></div></section>
   }
 
-  return <section className="content-panel service-panel"><ServiceHeading code="A-10-1" title="서비스 설정 관리" description="서비스 운영 상태를 확인하고 유지보수 모드를 관리할 수 있습니다." /><div className="service-note">점검 모드 활성화 시 사용자 서비스 접근이 제한되며 사전에 사용자 공지 메시지를 설정할 수 있습니다.</div><div className="overview-grid"><article><h3>1. 현재 서비스 상태</h3><div className="overview-status">✓ <strong>정상 운영 중</strong></div><dl><div><dt>서비스 상태</dt><dd>운영 중</dd></div><div><dt>현재 버전</dt><dd>v2.4.1</dd></div><div><dt>업데이트 시간</dt><dd>2024-05-18 16:42</dd></div><div><dt>가동 시간</dt><dd>15일 07:32:18</dd></div></dl></article><article><h3>2. 유지보수 모드</h3><div className="maintenance-state"><span>현재 상태</span><strong>{maintenanceEnabled ? '활성화' : '비활성화'}</strong><button className={`service-toggle ${maintenanceEnabled ? 'active' : ''}`} onClick={() => maintenanceEnabled ? disableMaintenance() : setMode('status')}><i /></button></div><button className="enter-settings" onClick={() => setMode('status')}>유지보수 설정 진입 →</button><p>유지보수 모드를 활성화하면 사용자 서비스 접근이 제한됩니다.</p></article><article><h3>3. 점검 일정</h3><div className="schedule-empty"><strong>{maintenanceEnabled ? `${draft.date} ${draft.startTime} ~ ${draft.endTime}` : '예정된 점검 일정이 없습니다.'}</strong><span>{maintenanceEnabled ? duration : '등록된 점검 일정이 없습니다.'}</span></div><h4>최근 점검 내역</h4>{['2024-05-12 10:00 ~ 11:30','2024-04-28 02:00 ~ 03:00','2024-04-14 10:00 ~ 10:30'].map(item => <div className="past-schedule" key={item}><span>{item}</span><b>완료</b></div>)}</article></div><div className="notice-overview"><div><h3>사용자 공지 메시지</h3><p>{maintenanceEnabled ? draft.message : '등록된 공지 메시지가 없습니다.'}</p></div><button onClick={() => setMode('message')}>메시지 관리</button></div><div className="api-summary"><h3>API / 기능 플래그 요약</h3><div><strong>구분</strong><strong>상태</strong><strong>설명</strong><strong>마지막 변경</strong></div><div><span>API 서비스</span><span>● 정상</span><span>모든 API 엔드포인트 정상 운영 중</span><span>2024-05-18 16:42</span></div><div><span>기능 플래그</span><span>● 정상</span><span>활성화된 기능 플래그 12 / 전체 18</span><span>2024-05-18 16:40</span></div></div></section>
+  return <section className="content-panel service-panel"><ServiceHeading code="A-10-1" title="서비스 설정 관리" description="서비스 운영 상태를 확인하고 유지보수 모드를 관리할 수 있습니다." /><div className="service-note">점검 모드 활성화 시 사용자 서비스 접근이 제한되며 사전에 사용자 공지 메시지를 설정할 수 있습니다.</div><div className="overview-grid"><article><h3>1. 현재 서비스 상태</h3><div className="overview-status">✓ <strong>정상 운영 중</strong></div><dl><div><dt>서비스 상태</dt><dd>운영 중</dd></div><div><dt>현재 버전</dt><dd>{healthData?.version || 'v2.4.1'}</dd></div><div><dt>업데이트 시간</dt><dd>{healthData?.startedAt?.replace('T', ' ') || '2024-05-18 16:42'}</dd></div><div><dt>가동 시간</dt><dd>{healthData?.uptime || '15일 07:32:18'}</dd></div></dl></article><article><h3>2. 유지보수 모드</h3><div className="maintenance-state"><span>현재 상태</span><strong>{maintenanceEnabled ? '활성화' : '비활성화'}</strong><button className={`service-toggle ${maintenanceEnabled ? 'active' : ''}`} onClick={() => maintenanceEnabled ? disableMaintenance() : setMode('status')}><i /></button></div><button className="enter-settings" onClick={() => setMode('status')}>유지보수 설정 진입 →</button><p>유지보수 모드를 활성화하면 사용자 서비스 접근이 제한됩니다.</p></article><article><h3>3. 점검 일정</h3><div className="schedule-empty"><strong>{maintenanceEnabled ? `${draft.date} ${draft.startTime} ~ ${draft.endTime}` : '예정된 점검 일정이 없습니다.'}</strong><span>{maintenanceEnabled ? duration : '등록된 점검 일정이 없습니다.'}</span></div><h4>최근 점검 내역</h4>{(schedules.length > 0 ? schedules.slice(0, 3) : [{ date: '2024-05-12', startTime: '10:00', endTime: '11:30', status: 'COMPLETED' }, { date: '2024-04-28', startTime: '02:00', endTime: '03:00', status: 'COMPLETED' }]).map((item, idx) => <div className="past-schedule" key={idx}><span>{item.date} {item.startTime} ~ {item.endTime}</span><b>{item.status === 'COMPLETED' ? '완료' : item.status === 'SCHEDULED' ? '예정' : '취소'}</b></div>)}</article></div><div className="notice-overview"><div><h3>사용자 공지 메시지</h3><p>{maintenanceEnabled ? draft.message : '등록된 공지 메시지가 없습니다.'}</p></div><button onClick={() => setMode('message')}>메시지 관리</button></div><div className="api-summary"><h3>API / 기능 플래그 요약</h3><div><strong>구분</strong><strong>상태</strong><strong>설명</strong><strong>마지막 변경</strong></div><div><span>API 서비스</span><span>● 정상</span><span>모든 API 엔드포인트 정상 운영 중</span><span>{healthData?.startedAt?.replace('T', ' ') || '2024-05-18 16:42'}</span></div><div><span>기능 플래그</span><span>● 정상</span><span>활성화된 기능 플래그 12 / 전체 18</span><span>2024-05-18 16:40</span></div></div></section>
 }
 
 function DecisionRow({ title, value, onChange }: { title: string; value: boolean; onChange: (value: boolean) => void }) {

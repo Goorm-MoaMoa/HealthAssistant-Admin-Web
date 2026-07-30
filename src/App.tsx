@@ -11,7 +11,7 @@ import { AdminCoaching } from './routes/AdminCoaching'
 import { AdminPush } from './routes/AdminPush'
 import { AdminServiceSettings } from './routes/AdminServiceSettings'
 import { AdminHistory } from './routes/AdminHistory'
-import { appendAuditRecord } from './state/adminAudit'
+import { appendAuditRecord, setCurrentAdminEmail } from './state/adminAudit'
 import { endAdminSession, restoreAdminSession } from './auth/cognito'
 import { getCurrentAdmin } from './api/adminApi'
 import './App.css'
@@ -53,6 +53,7 @@ function App() {
   const [currentPath, setCurrentPath] = useState(() => getAdminPath(window.location.pathname))
   const [adminPermissions, setAdminPermissions] = useState<string[]>([])
   const [adminRoles, setAdminRoles] = useState<string[]>([])
+  const [previousPath, setPreviousPath] = useState<AdminPath | null>(null)
 
   useEffect(() => {
     function handlePopState() {
@@ -78,6 +79,7 @@ function App() {
           if (adminData && active) {
             setAdminPermissions(adminData.permissions || [])
             setAdminRoles(adminData.roles || [])
+            if (adminData.email) setCurrentAdminEmail(adminData.email)
             console.log('[DEBUG] 세션복원 - roles:', adminData.roles, 'permissions:', adminData.permissions)
           }
         }
@@ -124,6 +126,7 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
       }
     }
 
+    setPreviousPath(currentPath)
     window.history.pushState({}, '', path)
     setCurrentPath(path)
 
@@ -144,6 +147,31 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
         requestPath: path,
       })
     }
+  }
+
+  function navigateBack() {
+    const target = previousPath || '/admin/dashboard'
+    window.history.pushState({}, '', target)
+    setCurrentPath(target)
+    
+    const meta = routeModuleMap[target]
+    if (meta) {
+      appendAuditRecord({
+        moduleCode: meta.code,
+        moduleName: meta.name,
+        actionType: '메뉴 접근 (READ)',
+        targetType: '화면 메뉴',
+        targetId: target,
+        targetName: `${meta.name} 메뉴`,
+        before: '-',
+        after: '페이지 뒤로가기 조회',
+        summary: `${meta.name} 메뉴 페이지 뒤로가기 접근 (READ)`,
+        relatedPath: target,
+        requestMethod: 'GET',
+        requestPath: target,
+      })
+    }
+    setPreviousPath(null)
   }
 
   function logoutAdmin() {
@@ -167,6 +195,7 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
             if (adminData) {
               setAdminPermissions(adminData.permissions || [])
               setAdminRoles(adminData.roles || [])
+              if (adminData.email) setCurrentAdminEmail(adminData.email)
               console.log('[DEBUG] 로그인 - roles:', adminData.roles, 'permissions:', adminData.permissions)
             }
           } catch (err) {
@@ -181,9 +210,11 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
   return (
     <AdminLayout
       currentPath={currentPath}
+      previousPath={previousPath}
       permissions={adminPermissions}
       roles={adminRoles}
       onNavigate={navigateTo}
+      onBack={navigateBack}
       onLogout={() => {
         logoutAdmin()
         setIsLoggedIn(false)

@@ -76,6 +76,16 @@ export function getAuditRecords() {
 
 import { createAuditLogApi } from '../api/adminApi'
 
+let currentAdminEmail = 'admin@example.com'
+
+export function setCurrentAdminEmail(email: string) {
+  currentAdminEmail = email
+}
+
+export function getCurrentAdminEmail() {
+  return currentAdminEmail
+}
+
 export function appendAuditRecord(record: NewAuditRecord) {
   const createdAt = record.createdAt ?? new Intl.DateTimeFormat('sv-SE', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
@@ -84,8 +94,8 @@ export function appendAuditRecord(record: NewAuditRecord) {
     ...record,
     id: `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     createdAt,
-    operator: record.operator ?? '관리자',
-    operatorEmail: record.operatorEmail ?? 'admin@example.com',
+    operator: record.operator ?? currentAdminEmail,
+    operatorEmail: record.operatorEmail ?? currentAdminEmail,
     result: record.result ?? '성공',
     ip: record.ip ?? '127.0.0.1',
     client: record.client ?? navigator.userAgent,

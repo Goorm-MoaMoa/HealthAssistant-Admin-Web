@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 type AdminLayoutProps = {
   children: ReactNode
   currentPath: AdminPath
+  previousPath: AdminPath | null
   permissions?: string[]
   roles?: string[]
   onNavigate: (path: AdminPath) => void
+  onBack: () => void
   onLogout: () => void
 }
 
@@ -87,7 +89,7 @@ export const menuPermissionMap: Record<string, string[]> = {
   '/admin/history': ['AUDIT_LOG_READ', '작업 이력 조회', '이력'],
 }
 
-export function AdminLayout({ children, currentPath, permissions, roles, onNavigate, onLogout }: AdminLayoutProps) {
+export function AdminLayout({ children, currentPath, previousPath, permissions, roles, onNavigate, onBack, onLogout }: AdminLayoutProps) {
   const isSuperAdmin = Boolean(roles && roles.length > 0 && roles.some((r) => r === 'SUPER_ADMIN' || r === 'ROLE_SUPER_ADMIN'))
 
   console.log('[DEBUG] AdminLayout - roles:', roles, 'permissions:', permissions, 'isSuperAdmin:', isSuperAdmin)
@@ -139,6 +141,11 @@ export function AdminLayout({ children, currentPath, permissions, roles, onNavig
       <section className="dashboard-preview" id="dashboard">
         <header className="admin-header">
           <div>
+            {previousPath && currentPath !== '/admin/dashboard' && (
+              <button className="back-button" type="button" onClick={onBack}>
+                ← 뒤로가기
+              </button>
+            )}
             <h1>{currentMenu.title}</h1>
             <p className="page-description">{currentMenu.description}</p>
           </div>

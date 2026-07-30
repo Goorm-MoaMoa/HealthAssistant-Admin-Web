@@ -303,3 +303,45 @@ export function createAuditLogApi(input: {
     return null
   })
 }
+
+export interface HealthCheckResult {
+  database: { status: string; responseTime: string }
+  api: { status: string; responseTime: string }
+  pushService: { status: string; successRate: string }
+  uptime: string
+  version: string
+  startedAt: string
+}
+
+export function getHealthCheck(signal?: AbortSignal) {
+  return adminRequest<HealthCheckResult>('/api/admin/health-check', { signal })
+}
+
+export interface MaintenanceScheduleRecord {
+  id: number
+  date: string
+  startTime: string
+  endTime: string
+  memo: string
+  status: string
+  createdBy: string
+  createdAt: string
+}
+
+export function getMaintenanceSchedules(signal?: AbortSignal) {
+  return adminRequest<MaintenanceScheduleRecord[]>('/api/admin/maintenance-schedules', { signal })
+}
+
+export function createMaintenanceSchedule(input: { date: string; startTime: string; endTime: string; memo: string }) {
+  return adminRequest<MaintenanceScheduleRecord>('/api/admin/maintenance-schedules', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateMaintenanceSchedule(id: number, input: Partial<MaintenanceScheduleRecord>) {
+  return adminRequest<MaintenanceScheduleRecord>(`/api/admin/maintenance-schedules/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
