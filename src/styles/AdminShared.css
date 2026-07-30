@@ -5,6 +5,21 @@
   padding: 16px;
 }
 
+.back-button {
+  background: none;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.back-button:hover {
+  color: #0f172a;
+}
+
 .list-toolbar {
   align-items: end;
   display: flex;
