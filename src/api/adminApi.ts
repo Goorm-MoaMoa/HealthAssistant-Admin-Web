@@ -74,6 +74,8 @@ export interface InquiryApiRecord {
 
 import { fetchAuthSession } from 'aws-amplify/auth'
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
 async function requestHeaders(hasBody = false): Promise<HeadersInit> {
   const headers: Record<string, string> = {}
   let token: string | undefined
@@ -96,7 +98,7 @@ async function requestHeaders(hasBody = false): Promise<HeadersInit> {
 
 async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const defaultHeaders = await requestHeaders(init.body !== undefined)
-  const response = await fetch(path, {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       ...defaultHeaders,
