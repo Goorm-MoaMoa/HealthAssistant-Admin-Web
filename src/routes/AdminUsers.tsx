@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { getAdminUsers, updateAdminUserStatus, type AdminApiUser } from '../api/adminApi'
 import { appendAuditRecord } from '../state/adminAudit'
 
 type UserStatus = '활성' | '비활성' | '탈퇴'
@@ -20,52 +21,31 @@ interface AdminUser {
   service: string
   language: string
   notification: string
-  loginCount: number
-  recentLoginCount: number
-  inquiryCount: number
-  noticeReadCount: number
+  loginCount: number | null
+  recentLoginCount: number | null
+  inquiryCount: number | null
+  noticeReadCount: number | null
 }
 
-interface ApiUser {
-  userId: string
-  email: string
-  nickname: string | null
-  birthDate: string | null
-  height: number | null
-  weight: number | null
-  healthGoal: string | null
-  status: string | null
-  phone: string | null
-  createdAt: string | null
-  lastLoginAt: string | null
-  lastLoginIp: string | null
-}
-
-interface ApiResponse<T> {
-  status: number
-  message: string
-  data: T
-}
-
-function mapApiUser(user: ApiUser): AdminUser {
+function mapApiUser(user: AdminApiUser): AdminUser {
   return {
     id: user.userId,
     name: user.nickname ?? '-',
     email: user.email,
-    phone: user.phone ?? '-',
-    status: user.status === 'INACTIVE' ? '비활성' : user.status === 'WITHDRAWN' ? '탈퇴' : '활성',
+    phone: '-',
+    status: user.status === 'INACTIVE' || user.status === 'BANNED' ? '비활성' : user.status === 'WITHDRAWN' ? '탈퇴' : '활성',
     joinedAt: user.createdAt?.replace('T', ' ').slice(0, 16) ?? '-',
     lastLoginAt: user.lastLoginAt?.replace('T', ' ').slice(0, 16) ?? '-',
-    lastLoginIp: user.lastLoginIp ?? '-',
+    lastLoginIp: '-',
     accountType: '일반 사용자',
     signupPath: '-',
     service: '-',
-    language: '한국어',
+    language: '-',
     notification: '-',
-    loginCount: 0,
-    recentLoginCount: 0,
-    inquiryCount: 0,
-    noticeReadCount: 0,
+    loginCount: null,
+    recentLoginCount: null,
+    inquiryCount: null,
+    noticeReadCount: null,
   }
 }
 
@@ -88,85 +68,6 @@ interface UserHistory {
   createdAt: string
 }
 
-const initialUsers: AdminUser[] = [
-  {
-    id: 'user001',
-    name: '김민지',
-    email: 'minji.kim@example.com',
-    phone: '010-1234-5678',
-    status: '활성',
-    joinedAt: '2024-04-10',
-    lastLoginAt: '2024-05-20 09:15',
-    lastLoginIp: '203.0.113.45',
-    accountType: '일반 사용자',
-    signupPath: '웹 이메일 회원가입',
-    service: '웹 서비스',
-    language: '한국어',
-    notification: '이메일, 푸시',
-    loginCount: 18,
-    recentLoginCount: 6,
-    inquiryCount: 2,
-    noticeReadCount: 12,
-  },
-  {
-    id: 'user002',
-    name: '이준호',
-    email: 'junho.lee@example.com',
-    phone: '010-2345-6789',
-    status: '활성',
-    joinedAt: '2024-03-22',
-    lastLoginAt: '2024-05-19 16:42',
-    lastLoginIp: '203.0.113.52',
-    accountType: '프리미엄 사용자',
-    signupPath: 'Android 앱 회원가입',
-    service: 'Android 앱',
-    language: '한국어',
-    notification: '푸시',
-    loginCount: 41,
-    recentLoginCount: 11,
-    inquiryCount: 1,
-    noticeReadCount: 8,
-  },
-  {
-    id: 'user003',
-    name: '박서연',
-    email: 'seoyeon.park@example.com',
-    phone: '010-3456-7890',
-    status: '비활성',
-    joinedAt: '2024-02-15',
-    lastLoginAt: '2024-05-10 11:08',
-    lastLoginIp: '203.0.113.61',
-    accountType: '일반 사용자',
-    signupPath: '웹 이메일 회원가입',
-    service: '웹 서비스',
-    language: '한국어',
-    notification: '이메일',
-    loginCount: 9,
-    recentLoginCount: 1,
-    inquiryCount: 0,
-    noticeReadCount: 5,
-  },
-  {
-    id: 'user004',
-    name: '최지훈',
-    email: 'jihoon.choi@example.com',
-    phone: '010-4567-8901',
-    status: '탈퇴',
-    joinedAt: '2024-01-05',
-    lastLoginAt: '2024-04-28 14:33',
-    lastLoginIp: '203.0.113.74',
-    accountType: '일반 사용자',
-    signupPath: 'Android 앱 회원가입',
-    service: 'Android 앱',
-    language: '한국어',
-    notification: '수신 안 함',
-    loginCount: 27,
-    recentLoginCount: 0,
-    inquiryCount: 3,
-    noticeReadCount: 10,
-  },
-]
-
 const statusFilters: StatusFilter[] = ['전체', '활성', '비활성', '탈퇴']
 const statusOptions: UserStatus[] = ['활성', '비활성', '탈퇴']
 const reasonCategories: ReasonCategory[] = ['사용자 요청', '정책 위반', '장기 미접속', '관리 목적']
@@ -175,9 +76,18 @@ function createDraft(user: AdminUser): StatusDraft {
   return {
     nextStatus: user.status,
     reasonCategory: '사용자 요청',
-    appliedAt: '2024-05-20 14:30',
+    appliedAt: new Intl.DateTimeFormat('sv-SE', {
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date()),
     memo: '',
   }
+}
+
+const emptyStatusDraft: StatusDraft = {
+  nextStatus: '활성',
+  reasonCategory: '사용자 요청',
+  appliedAt: '',
+  memo: '',
 }
 
 export function AdminUsers() {
@@ -188,8 +98,8 @@ export function AdminUsers() {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('전체')
   const [mode, setMode] = useState<UserMode>('list')
-  const [selectedUserId, setSelectedUserId] = useState(initialUsers[0].id)
-  const [draft, setDraft] = useState<StatusDraft>(() => createDraft(initialUsers[0]))
+  const [selectedUserId, setSelectedUserId] = useState('')
+  const [draft, setDraft] = useState<StatusDraft>(emptyStatusDraft)
   const [lastHistory, setLastHistory] = useState<UserHistory | null>(null)
 
   useEffect(() => {
@@ -197,15 +107,12 @@ export function AdminUsers() {
 
     async function loadUsers() {
       try {
-        const response = await fetch('/api/users', { signal: controller.signal })
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-
-        const body = (await response.json()) as ApiResponse<ApiUser[]>
-        const apiUsers = body.data
-        setUsers(apiUsers.map(mapApiUser))
+        const page = await getAdminUsers(controller.signal)
+        const adminRoleList = ['SUPER_ADMIN', 'ADMIN', 'CS_ADMIN', 'MONITORING_ADMIN']
+        const generalAppUsers = page.content.filter(
+          (user) => !user.roles || !user.roles.some((role) => adminRoleList.includes(role)),
+        )
+        setUsers(generalAppUsers.map(mapApiUser))
         setLoadError(null)
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
@@ -252,7 +159,7 @@ export function AdminUsers() {
     setStatusFilter('전체')
   }
 
-  function saveStatusChange() {
+  async function saveStatusChange() {
     if (!selectedUser) {
       return
     }
@@ -269,11 +176,18 @@ export function AdminUsers() {
       createdAt: draft.appliedAt,
     }
 
-    setUsers((currentUsers) =>
-      currentUsers.map((user) =>
-        user.id === selectedUser.id ? { ...user, status: draft.nextStatus } : user,
-      ),
-    )
+    const apiStatus = draft.nextStatus === '비활성' ? 'INACTIVE' : draft.nextStatus === '탈퇴' ? 'WITHDRAWN' : 'ACTIVE'
+
+    try {
+      await updateAdminUserStatus(selectedUser.id, apiStatus)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : '사용자 상태를 변경하지 못했습니다.')
+      return
+    }
+
+    setUsers((currentUsers) => currentUsers.map((user) =>
+      user.id === selectedUser.id ? { ...user, status: draft.nextStatus } : user,
+    ))
     setHistories((currentHistories) => [history, ...currentHistories])
     appendAuditRecord({ moduleCode: 'A-06', moduleName: '사용자 관리', actionType: '사용자 상태 변경', targetType: '사용자', targetId: selectedUser.id, targetName: selectedUser.name, before: selectedUser.status, after: draft.nextStatus, summary: history.memo, relatedPath: '/admin/users', requestMethod: 'PUT', requestPath: `/admin/users/${selectedUser.id}/status`, memo: `${draft.reasonCategory}: ${history.memo}` })
     setLastHistory(history)
@@ -342,20 +256,20 @@ export function AdminUsers() {
             <h3>계정 정보</h3>
             <dl>
               <div><dt>계정 유형</dt><dd>{selectedUser.accountType}</dd></div>
-              <div><dt>비밀번호 변경일</dt><dd>{selectedUser.joinedAt}</dd></div>
+              <div><dt>비밀번호 변경일</dt><dd>-</dd></div>
               <div><dt>최근 로그인 IP</dt><dd>{selectedUser.lastLoginIp}</dd></div>
-              <div><dt>이메일 인증</dt><dd>완료</dd></div>
-              <div><dt>휴대폰 인증</dt><dd>완료</dd></div>
-              <div><dt>2단계 인증</dt><dd>미사용</dd></div>
+              <div><dt>이메일 인증</dt><dd>-</dd></div>
+              <div><dt>휴대폰 인증</dt><dd>-</dd></div>
+              <div><dt>2단계 인증</dt><dd>-</dd></div>
             </dl>
           </section>
           <section>
             <h3>활동 요약</h3>
             <dl>
-              <div><dt>총 로그인 횟수</dt><dd>{selectedUser.loginCount}회</dd></div>
-              <div><dt>최근 30일 로그인</dt><dd>{selectedUser.recentLoginCount}회</dd></div>
-              <div><dt>문의/신고 작성</dt><dd>{selectedUser.inquiryCount}건</dd></div>
-              <div><dt>공지사항 확인</dt><dd>{selectedUser.noticeReadCount}회</dd></div>
+              <div><dt>총 로그인 횟수</dt><dd>{selectedUser.loginCount === null ? '-' : `${selectedUser.loginCount}회`}</dd></div>
+              <div><dt>최근 30일 로그인</dt><dd>{selectedUser.recentLoginCount === null ? '-' : `${selectedUser.recentLoginCount}회`}</dd></div>
+              <div><dt>문의/신고 작성</dt><dd>{selectedUser.inquiryCount === null ? '-' : `${selectedUser.inquiryCount}건`}</dd></div>
+              <div><dt>공지사항 확인</dt><dd>{selectedUser.noticeReadCount === null ? '-' : `${selectedUser.noticeReadCount}회`}</dd></div>
               <div><dt>마지막 활동</dt><dd>{selectedUser.lastLoginAt}</dd></div>
             </dl>
           </section>

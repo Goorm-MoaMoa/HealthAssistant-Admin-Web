@@ -1,4 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  createAdminAccountApi,
+  getAdminUsers,
+  updateAdminUserPermissionsApi,
+  updateAdminUserRoles,
+  updateAdminUserStatus,
+  type AdminApiUser,
+} from '../api/adminApi'
 import { appendAuditRecord } from '../state/adminAudit'
 
 type AdminRole = '최고 관리자' | '운영 관리자' | '고객 지원' | '모니터링'
@@ -67,63 +75,35 @@ const rolePermissions: Record<AdminRole, Permission[]> = {
   모니터링: ['대시보드 조회', '로그 관리', '작업 이력 조회'],
 }
 
-const initialAccounts: AdminAccount[] = [
-  {
-    id: 'admin01',
-    name: '김민수',
-    email: 'minsu.kim@example.com',
-    phone: '010-1234-5678',
-    password: '',
-    role: '최고 관리자',
-    status: '활성',
-    lastLoginAt: '2024-05-20 09:15',
-    createdAt: '2024-01-05 09:00',
-    permissions: [...permissions],
-  },
-  {
-    id: 'admin02',
-    name: '이지현',
-    email: 'jihyun.lee@example.com',
-    phone: '010-2345-6789',
-    password: '',
-    role: '운영 관리자',
-    status: '활성',
-    lastLoginAt: '2024-05-19 16:42',
-    createdAt: '2024-01-12 09:00',
-    permissions: [...rolePermissions['운영 관리자']],
-  },
-  {
-    id: 'admin03',
-    name: '박서준',
-    email: 'seojun.park@example.com',
-    phone: '010-3456-7890',
-    password: '',
-    role: '고객 지원',
-    status: '비활성',
-    lastLoginAt: '2024-05-10 11:08',
-    createdAt: '2024-02-20 09:00',
-    permissions: [...rolePermissions['고객 지원']],
-  },
-  {
-    id: 'admin04',
-    name: '최유리',
-    email: 'yuri.choi@example.com',
-    phone: '010-4567-8901',
-    password: '',
-    role: '모니터링',
-    status: '활성',
-    lastLoginAt: '2024-05-18 14:33',
-    createdAt: '2024-03-03 09:00',
-    permissions: [...rolePermissions.모니터링],
-  },
-]
+const roleCodes: Record<AdminRole, string> = {
+  '최고 관리자': 'SUPER_ADMIN',
+  '운영 관리자': 'ADMIN',
+  '고객 지원': 'CS_ADMIN',
+  모니터링: 'MONITORING_ADMIN',
+}
 
-const initialHistories: AdminHistory[] = [
-  { id: 1, createdAt: '2024-05-20 09:15:23', actionType: '권한 변경', targetId: 'admin01', targetName: '김민수', targetEmail: 'minsu.kim@example.com', detail: '역할 변경: 운영 관리자 → 최고 관리자', operator: 'system_admin', operatorEmail: 'system_admin@example.com' },
-  { id: 2, createdAt: '2024-05-19 16:42:07', actionType: '권한 변경', targetId: 'admin02', targetName: '이지현', targetEmail: 'jihyun.lee@example.com', detail: '권한 추가: 공지사항 관리', operator: 'system_admin', operatorEmail: 'system_admin@example.com' },
-  { id: 3, createdAt: '2024-05-10 11:08:34', actionType: '권한 변경', targetId: 'admin03', targetName: '박서준', targetEmail: 'seojun.park@example.com', detail: '권한 제거: 시스템 관리', operator: 'admin01', operatorEmail: 'minsu.kim@example.com' },
-  { id: 4, createdAt: '2024-04-28 14:33:59', actionType: '관리자 등록', targetId: 'admin04', targetName: '최유리', targetEmail: 'yuri.choi@example.com', detail: '관리자 계정 생성 및 역할 부여: 모니터링', operator: 'admin01', operatorEmail: 'minsu.kim@example.com' },
-]
+function roleFromCodes(roles: string[] | null): AdminRole {
+  if (roles?.includes('SUPER_ADMIN')) return '최고 관리자'
+  if (roles?.includes('CS_ADMIN')) return '고객 지원'
+  if (roles?.includes('MONITORING_ADMIN')) return '모니터링'
+  return '운영 관리자'
+}
+
+function mapApiAccount(user: AdminApiUser): AdminAccount {
+  const role = roleFromCodes(user.roles)
+  return {
+    id: user.userId,
+    name: user.nickname ?? '-',
+    email: user.email,
+    phone: '-',
+    password: '',
+    role,
+    status: user.status === 'INACTIVE' || user.status === 'BANNED' ? '비활성' : user.status === 'WITHDRAWN' ? '탈퇴' : '활성',
+    lastLoginAt: user.lastLoginAt?.replace('T', ' ').slice(0, 16) ?? '-',
+    createdAt: user.createdAt?.replace('T', ' ').slice(0, 16) ?? '-',
+    permissions: [...rolePermissions[role]],
+  }
+}
 
 const emptyDraft: AccountDraft = {
   name: '',
@@ -167,12 +147,36 @@ function formatPhoneNumber(value: string) {
 const namePattern = /^[가-힣A-Za-z]{2,30}$/
 const emailPattern = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/
 const phonePattern = /^010-\d{4}-\d{4}$/
+const passwordGuide = '비밀번호는 8자 이상이며 영문 대문자, 소문자, 숫자, 특수문자를 각각 1개 이상 포함해야 합니다.'
+
+function passwordValidationMessage(password: string) {
+  if (password.length < 8) return passwordGuide
+  if (!/[A-Z]/.test(password)) return passwordGuide
+  if (!/[a-z]/.test(password)) return passwordGuide
+  if (!/\d/.test(password)) return passwordGuide
+  if (!/[^A-Za-z0-9\s]/.test(password)) return passwordGuide
+  if (/\s/.test(password)) return '비밀번호에는 공백을 사용할 수 없습니다.'
+  return ''
+}
+
+function registrationErrorMessage(error: unknown) {
+  if (!(error instanceof Error)) return '관리자 계정을 등록하지 못했습니다.'
+
+  const message = error.message.toLowerCase()
+  if (message.includes('invalidpassword') || message.includes('password') || message.includes('비밀번호')) {
+    return passwordGuide
+  }
+  if (message.includes('usernameexists') || message.includes('already exists') || message.includes('이미')) {
+    return '이미 등록된 이메일입니다.'
+  }
+  return error.message
+}
 
 export function AdminAccounts() {
-  const [accounts, setAccounts] = useState(initialAccounts)
-  const [histories, setHistories] = useState(initialHistories)
+  const [accounts, setAccounts] = useState<AdminAccount[]>([])
+  const [histories, setHistories] = useState<AdminHistory[]>([])
   const [mode, setMode] = useState<AccountMode>('list')
-  const [selectedId, setSelectedId] = useState(initialAccounts[0].id)
+  const [selectedId, setSelectedId] = useState('')
   const [draft, setDraft] = useState<AccountDraft>(emptyDraft)
   const [searchTerm, setSearchTerm] = useState('')
   const [historySearch, setHistorySearch] = useState('')
@@ -181,6 +185,29 @@ export function AdminAccounts() {
   const [formError, setFormError] = useState('')
   const [resultText, setResultText] = useState('')
   const [isRegistering, setIsRegistering] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getAdminUsers(controller.signal)
+      .then((pageData) => {
+        const adminAccounts = pageData.content
+          .filter((user) => user.roles?.some((role) => role !== 'USER'))
+          .map(mapApiAccount)
+        setAccounts(adminAccounts)
+        setSelectedId(adminAccounts[0]?.id ?? '')
+        setLoadError('')
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        setAccounts([])
+        setLoadError(error instanceof Error ? error.message : '관리자 목록을 불러오지 못했습니다.')
+      })
+      .finally(() => setIsLoading(false))
+
+    return () => controller.abort()
+  }, [])
 
   const selectedAccount = accounts.find((account) => account.id === selectedId) ?? null
   const filteredAccounts = useMemo(() => {
@@ -230,8 +257,8 @@ export function AdminAccounts() {
   }
 
   function validateRegistration() {
-    if (!draft.name || !draft.email.trim() || !draft.phone || !draft.password) {
-      setFormError('이름, 이메일, 전화번호, 비밀번호를 모두 입력해 주세요.')
+    if (!draft.name || !draft.email.trim() || !draft.password) {
+      setFormError('이름, 이메일, 비밀번호를 모두 입력해 주세요.')
       return
     }
     if (!namePattern.test(draft.name)) {
@@ -242,12 +269,18 @@ export function AdminAccounts() {
       setFormError('admin@example.com과 같은 올바른 이메일을 입력해 주세요.')
       return
     }
-    if (!phonePattern.test(draft.phone)) {
+    if (draft.phone && !phonePattern.test(draft.phone)) {
       setFormError('휴대전화 번호는 010으로 시작하는 숫자 11자리로 입력해 주세요.')
       return
     }
-    if (draft.password.length < 8) {
-      setFormError('비밀번호는 8자 이상이어야 합니다.')
+    const passwordError = passwordValidationMessage(draft.password)
+    if (passwordError) {
+      setFormError(passwordError)
+      return
+    }
+    const cognitoPasswordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/
+    if (!cognitoPasswordRegex.test(draft.password)) {
+      setFormError('비밀번호는 대문자, 소문자, 숫자, 특수문자(@$!%*?&)를 포함하여 8자 이상이어야 합니다. (예: Admin1234!)')
       return
     }
     if (draft.password !== draft.passwordConfirm) {
@@ -275,37 +308,58 @@ export function AdminAccounts() {
     }))
   }
 
-  function saveAccount() {
+const permissionCodeMap: Record<Permission, string> = {
+  '대시보드 조회': 'DASHBOARD_READ',
+  '공지사항 관리': 'NOTICE_MANAGE',
+  '사용자 관리': 'USER_MANAGE',
+  '시스템 관리': 'SERVICE_SETTING',
+  '로그 관리': 'ERROR_LOG_MANAGE',
+  '작업 이력 조회': 'AUDIT_LOG_READ',
+}
+
+  async function saveAccount() {
     const createdAt = currentDateTime()
+    const mappedPermCodes = draft.permissions.map((p) => permissionCodeMap[p]).filter(Boolean)
+
     if (isRegistering) {
-      const nextNumber = Math.max(...accounts.map((account) => Number(account.id.replace(/\D/g, '')) || 0)) + 1
-      const nextId = `admin${String(nextNumber).padStart(2, '0')}`
-      const newAccount: AdminAccount = {
-        id: nextId,
-        name: draft.name.trim(),
-        email: draft.email.trim().toLowerCase(),
-        phone: draft.phone.trim() || '-',
-        password: draft.password,
-        role: draft.role,
-        status: draft.status,
-        lastLoginAt: '-',
-        createdAt,
-        permissions: [...draft.permissions],
+      let newAccount: AdminAccount
+      try {
+        const created = await createAdminAccountApi({
+          name: draft.name.trim(),
+          email: draft.email.trim().toLowerCase(),
+          password: draft.password,
+          roles: [roleCodes[draft.role]],
+          permissions: mappedPermCodes,
+        })
+        newAccount = mapApiAccount(created)
+      } catch (error) {
+        setFormError(registrationErrorMessage(error))
+        return
       }
       setAccounts((current) => [...current, newAccount])
-      setSelectedId(nextId)
+      setSelectedId(newAccount.id)
       setHistories((current) => [{
         id: Math.max(...current.map((history) => history.id), 0) + 1,
-        createdAt: `${createdAt}:00`, actionType: '관리자 등록', targetId: nextId,
+        createdAt: `${createdAt}:00`, actionType: '관리자 등록', targetId: newAccount.id,
         targetName: newAccount.name, targetEmail: newAccount.email,
         detail: `관리자 계정 생성 및 역할 부여: ${newAccount.role}`,
-        operator: 'system_admin', operatorEmail: 'system_admin@example.com',
+        operator: '현재 관리자', operatorEmail: '-',
       }, ...current])
-      appendAuditRecord({ moduleCode: 'A-07', moduleName: '관리자 계정 및 권한', actionType: '관리자 등록', targetType: '관리자 계정', targetId: nextId, targetName: newAccount.name, before: '미등록', after: `${newAccount.role} / ${newAccount.status}`, summary: `관리자 계정 생성 및 권한 ${newAccount.permissions.length}개 부여`, relatedPath: '/admin/accounts', requestMethod: 'POST', requestPath: '/admin/accounts', operator: 'system_admin', operatorEmail: 'system_admin@example.com' })
+      appendAuditRecord({ moduleCode: 'A-07', moduleName: '관리자 계정 및 권한', actionType: '관리자 등록', targetType: '관리자 계정', targetId: newAccount.id, targetName: newAccount.name, before: '미등록', after: `${newAccount.role} / ${newAccount.status}`, summary: `관리자 계정 생성 및 역할 부여`, relatedPath: '/admin/accounts', requestMethod: 'POST', requestPath: '/api/admin/users', operator: '현재 관리자', operatorEmail: '-' })
       setResultText(`${newAccount.name} 관리자 계정이 성공적으로 등록되었습니다.`)
     } else if (selectedAccount) {
       const previousRole = selectedAccount.role
       const previousStatus = selectedAccount.status
+      try {
+        await Promise.all([
+          updateAdminUserRoles(selectedAccount.id, [roleCodes[draft.role]]),
+          updateAdminUserStatus(selectedAccount.id, draft.status === '비활성' ? 'INACTIVE' : draft.status === '탈퇴' ? 'WITHDRAWN' : 'ACTIVE'),
+          updateAdminUserPermissionsApi(selectedAccount.id, mappedPermCodes),
+        ])
+      } catch (error) {
+        setFormError(error instanceof Error ? error.message : '관리자 정보를 저장하지 못했습니다.')
+        return
+      }
       setAccounts((current) => current.map((account) => account.id === selectedAccount.id
         ? { ...account, role: draft.role, status: draft.status, permissions: [...draft.permissions] }
         : account))
@@ -314,9 +368,9 @@ export function AdminAccounts() {
         createdAt: `${createdAt}:00`, actionType: previousStatus === draft.status ? '권한 변경' : '상태 변경',
         targetId: selectedAccount.id, targetName: selectedAccount.name, targetEmail: selectedAccount.email,
         detail: `역할: ${previousRole} → ${draft.role}, 상태: ${previousStatus} → ${draft.status}, 권한 ${draft.permissions.length}개`,
-        operator: 'system_admin', operatorEmail: 'system_admin@example.com',
+        operator: '현재 관리자', operatorEmail: '-',
       }, ...current])
-      appendAuditRecord({ moduleCode: 'A-07', moduleName: '관리자 계정 및 권한', actionType: previousStatus === draft.status ? '관리자 권한 변경' : '관리자 상태 변경', targetType: '관리자 계정', targetId: selectedAccount.id, targetName: selectedAccount.name, before: `${previousRole} / ${previousStatus}`, after: `${draft.role} / ${draft.status}`, summary: `역할·상태 및 접근 권한 ${draft.permissions.length}개 저장`, relatedPath: '/admin/accounts', requestMethod: 'PUT', requestPath: `/admin/accounts/${selectedAccount.id}`, operator: 'system_admin', operatorEmail: 'system_admin@example.com' })
+      appendAuditRecord({ moduleCode: 'A-07', moduleName: '관리자 계정 및 권한', actionType: previousStatus === draft.status ? '관리자 권한 변경' : '관리자 상태 변경', targetType: '관리자 계정', targetId: selectedAccount.id, targetName: selectedAccount.name, before: `${previousRole} / ${previousStatus}`, after: `${draft.role} / ${draft.status}`, summary: `역할·상태 저장`, relatedPath: '/admin/accounts', requestMethod: 'PUT', requestPath: `/api/admin/users/${selectedAccount.id}`, operator: '현재 관리자', operatorEmail: '-' })
       setResultText(`${selectedAccount.name} 관리자의 권한 및 상태가 저장되었습니다.`)
     }
     setMode('result')
@@ -379,6 +433,7 @@ export function AdminAccounts() {
           <span className="setting-title">권한 설정</span>
           <div className="permission-list">{permissions.map((permission) => <label key={permission}><input type="checkbox" checked={draft.permissions.includes(permission)} onChange={() => togglePermission(permission)} /><span>{permission}</span></label>)}</div>
         </div>
+        {formError && <p className="account-form-error" role="alert" style={{ color: '#e53e3e', margin: '12px 0 0', fontWeight: 'bold' }}>{formError}</p>}
         <div className="detail-actions account-form-actions">
           <button className="secondary-action" type="button" onClick={() => setMode(isRegistering ? 'register' : 'detail')}>이전</button>
           <button type="button" onClick={saveAccount}>저장</button>
@@ -395,7 +450,8 @@ export function AdminAccounts() {
           <label><span>이름</span><input value={draft.name} maxLength={30} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value.replace(/\s/g, '') }))} placeholder="공백 없이 입력하세요." autoComplete="name" /></label>
           <label><span>이메일</span><input type="email" value={draft.email} onChange={(event) => setDraft((current) => ({ ...current, email: event.target.value.replace(/\s/g, '') }))} placeholder="admin@example.com" autoComplete="email" /></label>
           <label><span>전화번호</span><input type="tel" inputMode="numeric" value={draft.phone} maxLength={13} onChange={(event) => setDraft((current) => ({ ...current, phone: formatPhoneNumber(event.target.value) }))} placeholder="010-0000-0000" autoComplete="tel" /></label>
-          <label><span>비밀번호</span><input type="password" value={draft.password} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} placeholder="8자 이상 입력하세요." /></label>
+          <label><span>비밀번호</span><input type="password" value={draft.password} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} placeholder="대·소문자, 숫자, 특수문자 포함 8자 이상" aria-describedby="admin-password-guide" /></label>
+          <p className="account-password-guide" id="admin-password-guide">{passwordGuide}</p>
           <label><span>비밀번호 확인</span><input type="password" value={draft.passwordConfirm} onChange={(event) => setDraft((current) => ({ ...current, passwordConfirm: event.target.value }))} placeholder="비밀번호를 다시 입력하세요." /></label>
           {formError && <p className="account-form-error" role="alert">{formError}</p>}
           <div className="detail-actions account-form-actions"><button className="secondary-action" type="button" onClick={goToList}>취소</button><button type="button" onClick={validateRegistration}>다음</button></div>
@@ -438,6 +494,8 @@ export function AdminAccounts() {
           <span>{account.id}</span><span>{account.name}</span><span>{account.email}</span><span>{account.role}</span><span><em data-status={account.status}>{account.status}</em></span><span>{account.lastLoginAt}</span><span>{account.createdAt.split(' ')[0]}</span><span><button type="button" onClick={() => openDetail(account)}>상세</button></span>
         </div>)}
       </div>
+      {isLoading && <p className="empty-state">관리자 목록을 불러오는 중입니다.</p>}
+      {loadError && <p className="empty-state">{loadError}</p>}
       {visibleAccounts.length === 0 && <p className="empty-state">검색 결과가 없습니다.</p>}
       <div className="account-pagination" aria-label="페이지 이동"><button disabled={page === 1} onClick={() => setPage(1)}>«</button><button disabled={page === 1} onClick={() => setPage((current) => current - 1)}>‹</button>{Array.from({ length: pageCount }, (_, index) => index + 1).map((number) => <button className={number === page ? 'active' : ''} key={number} onClick={() => setPage(number)}>{number}</button>)}<button disabled={page === pageCount} onClick={() => setPage((current) => current + 1)}>›</button><button disabled={page === pageCount} onClick={() => setPage(pageCount)}>»</button></div>
     </section>
