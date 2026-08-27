@@ -1,4 +1,4 @@
-export interface ApiResponse<T> {
+﻿export interface ApiResponse<T> {
   status: number
   message: string
   data: T
@@ -346,4 +346,38 @@ export function updateMaintenanceSchedule(id: number, input: Partial<Maintenance
     method: 'PUT',
     body: JSON.stringify(input),
   })
+}
+
+// ── 코칭 메시지 관리 API ──
+
+export interface CoachingMessageApiRecord {
+  coachingMessageId: string
+  category: string
+  message: string
+  analysisResultId?: number | null
+  fatigueScore?: number | null
+  createdAt: string
+  userEmail?: string
+}
+
+export function getAdminCoachingMessages(signal?: AbortSignal, page = 0, size = 100) {
+  return adminRequest<PageResponse<CoachingMessageApiRecord>>(
+    `/api/admin/coaching/messages?page=${page}&size=${size}&sort=createdAt,desc`,
+    { signal }
+  )
+}
+
+export function sendAdminManualCoaching(input: {
+  userEmail: string
+  category: string
+  message: string
+}) {
+  return adminRequest<CoachingMessageApiRecord>('/api/admin/coaching/messages', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function getAdminCoachingStats(signal?: AbortSignal) {
+  return adminRequest<{ totalCount: number }>('/api/admin/coaching/stats', { signal })
 }
