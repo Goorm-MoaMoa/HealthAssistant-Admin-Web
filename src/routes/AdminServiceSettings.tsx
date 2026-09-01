@@ -234,7 +234,7 @@ export function AdminServiceSettings() {
       // refresh schedules
       const res = await getMaintenanceSchedules()
       if (res) setSchedules(res)
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.warn('서비스 설정 백엔드 저장 실패:', e)
     }
 
