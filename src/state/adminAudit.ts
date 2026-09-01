@@ -1,4 +1,4 @@
-export type AuditModuleCode = `A-${string}`
+﻿export type AuditModuleCode = `A-${string}`
 
 export type AuditResult = '성공' | '실패' | '진행 중'
 
@@ -63,21 +63,23 @@ export function appendAuditRecord(record: NewAuditRecord) {
   const createdAt = record.createdAt ?? new Intl.DateTimeFormat('sv-SE', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
   }).format(new Date())
+  
+  const tempId = `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
   const next: AuditRecord = {
     ...record,
-    id: `HIST-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    id: tempId,
     createdAt,
     operator: record.operator ?? currentAdminEmail,
     operatorEmail: record.operatorEmail ?? currentAdminEmail,
     result: record.result ?? '성공',
-    ip: record.ip ?? '127.0.0.1',
+    ip: record.ip ?? '-',
     client: record.client ?? navigator.userAgent,
   }
   const records = [next, ...readStored()]
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records))
   window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: next }))
 
-  // 백엔드 PostgreSQL DB에 실시간 감사로그 저장
+  // 백엔드 PostgreSQL DB에 실시간 감사로그 저장 후 응답받은 실제 서버 IP로 갱신
   void createAuditLogApi({
     moduleCode: record.moduleCode,
     moduleName: record.moduleName,
@@ -94,6 +96,13 @@ export function appendAuditRecord(record: NewAuditRecord) {
     requestPath: record.requestPath,
     operator: record.operator,
     operatorEmail: record.operatorEmail,
+  }).then((created) => {
+    if (created && created.ip) {
+      const stored = readStored()
+      const updated = stored.map((item) => (item.id === tempId ? { ...item, ip: created.ip, id: `HIST-${created.id}` } : item))
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+      window.dispatchEvent(new CustomEvent(AUDIT_EVENT, { detail: created }))
+    }
   })
 
   return next
