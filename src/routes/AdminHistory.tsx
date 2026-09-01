@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { AUDIT_EVENT, getAuditRecords, resetAuditRecords, type AuditRecord } from '../state/adminAudit'
 import { getAuditLogListApi } from '../api/adminApi'
 
@@ -32,7 +32,7 @@ export function AdminHistory() {
           after: item.after || '-',
           summary: item.summary || '-',
           result: (item.result as any) || '성공',
-          ip: item.ip || '127.0.0.1',
+          ip: item.ip || '-',
           client: item.client || '-',
           relatedPath: item.requestPath || '/admin/dashboard',
           requestMethod: item.requestMethod,
@@ -73,7 +73,7 @@ export function AdminHistory() {
       && (filters.action === '전체' || record.actionType === filters.action)
       && (filters.result === '전체' || record.result === filters.result)
       && (filters.operator === '전체' || record.operator === filters.operator)
-      && (!keyword || [record.targetName, record.targetId, record.summary, record.moduleName].join(' ').toLowerCase().includes(keyword))
+      && (!keyword || [record.targetName, record.targetId, record.summary, record.moduleName, record.ip, record.operatorEmail].join(' ').toLowerCase().includes(keyword))
   }), [filters, records])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -110,7 +110,7 @@ export function AdminHistory() {
           <Filter label="작업 유형" value={filters.action} options={actions} onChange={action => setFilters(current => ({ ...current, action }))} />
           <Filter label="작업자" value={filters.operator} options={operators} onChange={operator => setFilters(current => ({ ...current, operator }))} />
           <Filter label="결과" value={filters.result} options={['성공', '실패', '진행 중']} onChange={result => setFilters(current => ({ ...current, result }))} />
-          <label className="audit-keyword"><span>키워드</span><input placeholder="작업명, 대상, 내용 검색" value={filters.keyword} onChange={event => setFilters(current => ({ ...current, keyword: event.target.value }))} /></label>
+          <label className="audit-keyword"><span>키워드</span><input placeholder="작업명, 대상, 내용, IP, 이메일 검색" value={filters.keyword} onChange={event => setFilters(current => ({ ...current, keyword: event.target.value }))} /></label>
           <button className="secondary-inline-action" onClick={resetFilters}>초기화</button>
         </div>
         <div className="audit-list-toolbar"><strong>총 {filtered.length}건의 이력</strong><button className="secondary-inline-action" onClick={() => setMode('overview')}>요약 보기</button></div>
@@ -126,12 +126,12 @@ export function AdminHistory() {
   return (
     <section className="content-panel audit-panel">
       <HistoryHeading code="A-11-1" title="관리자 작업 이력" description="관리자가 A-01부터 A-10까지 수행한 모든 작업 내역을 한곳에서 확인합니다." />
-      <div className="audit-banner"><b>ⓘ</b><div><strong>모든 관리자 작업은 공통 형식으로 기록됩니다.</strong><span>작업 유형, 대상 항목, 작업자, 변경 전후 내용 및 결과를 기준으로 조회할 수 있습니다.</span></div><button onClick={() => { resetAuditRecords(); setRecords(getAuditRecords()) }}>예시 이력 초기화</button></div>
+      <div className="audit-banner"><b>ⓘ</b><div><strong>모든 관리자 작업은 공통 형식으로 기록됩니다.</strong><span>작업 유형, 대상 항목, 작업자, 접속 IP, 변경 전후 내용 및 결과를 기준으로 조회할 수 있습니다.</span></div><button onClick={() => { resetAuditRecords(); setRecords(getAuditRecords()) }}>예시 이력 초기화</button></div>
       <h3>작업 요약</h3>
       <div className="audit-summary-grid"><Summary icon="▣" label="최근 기준일 작업" value={today} /><Summary icon="♙" label="권한·사용자" value={countFor('A-07') + countFor('A-05')} /><Summary icon="▤" label="콘텐츠·공지" value={countFor('A-08') + countFor('A-04')} /><Summary icon="♢" label="푸시·서비스" value={countFor('A-09') + countFor('A-10')} /></div>
       <div className="audit-section-title"><h3>최근 작업 이력</h3><button onClick={() => setMode('list')}>이력 전체 보기</button></div>
       <AuditTable records={records.slice(0, 6)} onOpen={openRecord} />
-      <div className="audit-guide"><b>ⓘ</b><div><strong>원하는 이력을 빠르게 조회해 보세요.</strong><span>기간·관리자·업무·작업 유형·결과와 키워드를 함께 적용할 수 있습니다.</span></div><button onClick={() => setMode('list')}>상세 조회</button></div>
+      <div className="audit-guide"><b>ⓘ</b><div><strong>원하는 이력을 빠르게 조회해 보세요.</strong><span>기간·관리자·업무·작업 유형·결과·IP와 키워드를 함께 적용할 수 있습니다.</span></div><button onClick={() => setMode('list')}>상세 조회</button></div>
     </section>
   )
 }
@@ -149,20 +149,156 @@ function Filter({ label, value, options, onChange }: { label: string, value: str
 }
 
 function AuditTable({ records, onOpen }: { records: AuditRecord[], onOpen: (record: AuditRecord) => void }) {
-  return <div className="audit-table" role="table"><div className="audit-table-head" role="row"><span>작업 일시</span><span>업무</span><span>작업 유형</span><span>대상 항목</span><span>작업자</span><span>결과</span><span>보기</span></div>{records.map(record => <div className="audit-table-row" role="row" key={record.id}><span>{record.createdAt}</span><span><em>{record.moduleCode}</em>{record.moduleName}</span><span>{record.actionType}</span><span><strong>{record.targetName}</strong><small>{record.targetId}</small></span><span>{record.operator}</span><span><i data-result={record.result}>{record.result}</i></span><span><button onClick={() => onOpen(record)}>상세</button></span></div>)}</div>
+  return (
+    <div className="audit-table" role="table">
+      <div className="audit-table-head" role="row">
+        <span>작업 일시</span>
+        <span>업무</span>
+        <span>작업 유형</span>
+        <span>대상 항목</span>
+        <span>작업자</span>
+        <span>접속 IP</span>
+        <span>결과</span>
+        <span>보기</span>
+      </div>
+      {records.map(record => (
+        <div className="audit-table-row" role="row" key={record.id}>
+          <span>{record.createdAt}</span>
+          <span><em>{record.moduleCode}</em>{record.moduleName}</span>
+          <span>{record.actionType}</span>
+          <span><strong>{record.targetName}</strong><small>{record.targetId}</small></span>
+          <span>{record.operator}</span>
+          <span style={{ fontSize: '12px', color: '#4b5563' }}>{record.ip || '-'}</span>
+          <span><i data-result={record.result}>{record.result}</i></span>
+          <span><button onClick={() => onOpen(record)}>상세</button></span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 function HistoryDetail({ record, onBack, onCompare, onRelated }: { record: AuditRecord, onBack: () => void, onCompare: () => void, onRelated: () => void }) {
-  return <section className="content-panel audit-panel"><HistoryHeading code="A-11-4" title="작업 상세 확인" description="선택한 관리자 작업의 상세 정보와 처리 결과를 확인합니다." /><div className="audit-detail-hero"><div className="audit-detail-icon">▣<i data-result={record.result}>{record.result}</i></div><div><h3>{record.actionType} <em>{record.moduleCode}</em></h3><dl><div><dt>작업 일시</dt><dd>{record.createdAt}</dd></div><div><dt>작업자</dt><dd>{record.operator}</dd></div><div><dt>적용 대상</dt><dd>{record.targetName}</dd></div><div><dt>요약</dt><dd>{record.before} → {record.after}</dd></div></dl></div><div className="audit-id"><span>작업 ID</span><strong>{record.id}</strong></div></div><div className="audit-detail-grid"><article><h3>기본 정보</h3><Info label="업무" value={`${record.moduleCode} ${record.moduleName}`} /><Info label="작업 유형" value={record.actionType} /><Info label="대상 ID" value={record.targetId} /><Info label="작업자" value={`${record.operator} (${record.operatorEmail})`} /><Info label="접속 IP" value={record.ip} /><Info label="클라이언트" value={record.client} /><hr /><h3>작업 결과</h3><Info label="결과" value={record.result} /><Info label="메시지" value={record.summary} /><hr /><h3>사유 / 메모</h3><p>{record.memo || '등록된 메모가 없습니다.'}</p></article><aside><div><h3>작업 정보</h3><Info label="대상 유형" value={record.targetType} /><Info label="요청 경로" value={record.requestPath || record.relatedPath} /><Info label="요청 방식" value={record.requestMethod || '화면 작업'} /></div><div className="audit-quick"><h3>빠른 작업</h3><button onClick={onCompare}>변경 전/후 비교 보기</button><button onClick={onRelated}>관련 항목 열기</button><button onClick={() => window.location.assign(record.relatedPath)}>관리 화면으로 이동</button></div></aside></div><div className="detail-actions"><button className="secondary-action" onClick={onBack}>목록으로</button></div></section>
+  return (
+    <section className="content-panel audit-panel">
+      <HistoryHeading code="A-11-4" title="작업 상세 확인" description="선택한 관리자 작업의 상세 정보와 처리 결과를 확인합니다." />
+      <div className="audit-detail-hero">
+        <div className="audit-detail-icon">▣<i data-result={record.result}>{record.result}</i></div>
+        <div>
+          <h3>{record.actionType} <em>{record.moduleCode}</em></h3>
+          <dl>
+            <div><dt>작업 일시</dt><dd>{record.createdAt}</dd></div>
+            <div><dt>작업자</dt><dd>{record.operator}</dd></div>
+            <div><dt>적용 대상</dt><dd>{record.targetName}</dd></div>
+            <div><dt>요약</dt><dd>{record.before} → {record.after}</dd></div>
+          </dl>
+        </div>
+        <div className="audit-id"><span>작업 ID</span><strong>{record.id}</strong></div>
+      </div>
+      <div className="audit-detail-grid">
+        <article>
+          <h3>기본 정보</h3>
+          <Info label="업무" value={`${record.moduleCode} ${record.moduleName}`} />
+          <Info label="작업 유형" value={record.actionType} />
+          <Info label="대상 ID" value={record.targetId} />
+          <Info label="작업자" value={`${record.operator} (${record.operatorEmail})`} />
+          <Info label="접속 IP" value={record.ip || '-'} />
+          <Info label="클라이언트" value={record.client} />
+          <hr />
+          <h3>작업 결과</h3>
+          <Info label="결과" value={record.result} />
+          <Info label="메시지" value={record.summary} />
+          <hr />
+          <h3>사유 / 메모</h3>
+          <p>{record.memo || '등록된 메모가 없습니다.'}</p>
+        </article>
+        <aside>
+          <div>
+            <h3>작업 정보</h3>
+            <Info label="대상 유형" value={record.targetType} />
+            <Info label="요청 경로" value={record.requestPath || record.relatedPath} />
+            <Info label="요청 방식" value={record.requestMethod || '화면 작업'} />
+          </div>
+          <div className="audit-quick">
+            <button onClick={onCompare}>변경 전/후 비교 보기</button>
+            <button onClick={onRelated}>관련 항목 열기</button>
+            <button onClick={() => window.location.assign(record.relatedPath)}>관리 화면으로 이동</button>
+          </div>
+        </aside>
+      </div>
+      <div className="detail-actions">
+        <button className="secondary-action" onClick={onBack}>목록으로</button>
+      </div>
+    </section>
+  )
 }
 
-function Info({ label, value }: { label: string, value: string }) { return <div className="audit-info"><dt>{label}</dt><dd>{value}</dd></div> }
+function Info({ label, value }: { label: string, value: string }) {
+  return <div className="audit-info"><dt>{label}</dt><dd>{value}</dd></div>
+}
 
 function HistoryCompare({ record, onBack, onList }: { record: AuditRecord, onBack: () => void, onList: () => void }) {
-  return <section className="content-panel audit-panel"><HistoryHeading code="A-11-5" title="변경 전 / 변경 후 비교" description="작업으로 변경된 값을 나란히 비교합니다." /><div className="audit-compare-meta"><span>작업 유형<strong>{record.actionType}</strong></span><span>작업 일시<strong>{record.createdAt}</strong></span><span>작업자<strong>{record.operator}</strong></span><span>결과<strong>{record.result}</strong></span></div><div className="audit-compare"><div><h3>변경 전</h3><strong>{record.before || '-'}</strong><p>{record.targetName}</p></div><div className="changed"><h3>변경 후</h3><strong>{record.after || '-'}</strong><p>{record.summary}</p></div></div><div className="audit-change-summary"><strong>변경 요약</strong><span>● {record.targetType}: ‘{record.before}’ → ‘{record.after}’</span><span>● {record.summary}</span></div><div className="detail-actions"><button className="secondary-action" onClick={onBack}>작업 상세로 돌아가기</button><button onClick={onList}>목록으로</button></div></section>
+  return (
+    <section className="content-panel audit-panel">
+      <HistoryHeading code="A-11-5" title="변경 전 / 변경 후 비교" description="작업으로 변경된 값을 나란히 비교합니다." />
+      <div className="audit-compare-meta">
+        <span>작업 유형<strong>{record.actionType}</strong></span>
+        <span>작업 일시<strong>{record.createdAt}</strong></span>
+        <span>작업자<strong>{record.operator}</strong></span>
+        <span>접속 IP<strong>{record.ip || '-'}</strong></span>
+        <span>결과<strong>{record.result}</strong></span>
+      </div>
+      <div className="audit-compare">
+        <div>
+          <h3>변경 전</h3>
+          <strong>{record.before || '-'}</strong>
+          <p>{record.targetName}</p>
+        </div>
+        <div className="changed">
+          <h3>변경 후</h3>
+          <strong>{record.after || '-'}</strong>
+          <p>{record.summary}</p>
+        </div>
+      </div>
+      <div className="audit-change-summary">
+        <strong>변경 요약</strong>
+        <span>● {record.targetType}: ‘{record.before}’ → ‘{record.after}’</span>
+        <span>● {record.summary}</span>
+      </div>
+      <div className="detail-actions">
+        <button className="secondary-action" onClick={onBack}>작업 상세로 돌아가기</button>
+        <button onClick={onList}>목록으로</button>
+      </div>
+    </section>
+  )
 }
 
 function RelatedItems({ record, onBack }: { record: AuditRecord, onBack: () => void }) {
-  const items = [{ type: record.moduleName, title: record.targetName, id: record.targetId, path: record.relatedPath }, { type: '관리자 작업자', title: record.operator, id: record.operatorEmail, path: '/admin/accounts' }, { type: '연관 작업 이력', title: record.actionType, id: record.id, path: '/admin/history' }]
-  return <section className="content-panel audit-panel"><HistoryHeading code="A-11-6" title="관련 항목 연결" description="이 작업 이력과 연결된 원본 관리 화면으로 이동할 수 있습니다." /><div className="audit-banner"><b>ⓘ</b><div><strong>작업 내역은 관련된 원본 항목으로 연결됩니다.</strong><span>변경 전후 내용을 원본 화면에서 이어서 확인할 수 있습니다.</span></div></div><div className="related-list">{items.map(item => <article key={item.id}><b>▤</b><div><strong>{item.type}</strong><span>{item.title}</span></div><div><small>항목 ID</small><strong>{item.id}</strong></div><button onClick={() => window.location.assign(item.path)}>관리 화면으로 이동</button></article>)}</div><button className="secondary-inline-action" onClick={onBack}>← 이전: 조회 상세</button></section>
+  const items = [
+    { type: record.moduleName, title: record.targetName, id: record.targetId, path: record.relatedPath },
+    { type: '관리자 작업자', title: record.operator, id: record.operatorEmail, path: '/admin/accounts' },
+    { type: '연관 작업 이력', title: record.actionType, id: record.id, path: '/admin/history' },
+  ]
+  return (
+    <section className="content-panel audit-panel">
+      <HistoryHeading code="A-11-6" title="관련 항목 연결" description="이 작업 이력과 연결된 원본 관리 화면으로 이동할 수 있습니다." />
+      <div className="audit-banner">
+        <b>ⓘ</b>
+        <div>
+          <strong>작업 내역은 관련된 원본 항목으로 연결됩니다.</strong>
+          <span>변경 전후 내용을 원본 화면에서 이어서 확인할 수 있습니다.</span>
+        </div>
+      </div>
+      <div className="related-list">
+        {items.map(item => (
+          <article key={item.id}>
+            <b>▤</b>
+            <div><strong>{item.type}</strong><span>{item.title}</span></div>
+            <div><small>항목 ID</small><strong>{item.id}</strong></div>
+            <button onClick={() => window.location.assign(item.path)}>관리 화면으로 이동</button>
+          </article>
+        ))}
+      </div>
+      <button className="secondary-inline-action" onClick={onBack}>← 이전: 조회 상세</button>
+    </section>
+  )
 }

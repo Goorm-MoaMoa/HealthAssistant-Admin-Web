@@ -88,7 +88,7 @@ export function AdminCoaching() {
 
     setIsSending(true)
     try {
-      const result = await sendAdminManualCoaching({
+      await sendAdminManualCoaching({
         userEmail: targetEmail.trim(),
         category,
         message: coachText.trim(),
