@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AdminLayout, menuPermissionMap } from './layouts/AdminLayout'
+import { AdminLayout } from './layouts/AdminLayout'
+import { menuPermissionMap } from './layouts/adminPermissions'
 import { AdminDashboard } from './routes/AdminDashboard'
 import { AdminErrors } from './routes/AdminErrors'
 import { AdminInquiries } from './routes/AdminInquiries'

@@ -20,7 +20,7 @@ export function AdminHistory() {
         const mapped: AuditRecord[] = pageData.content.map((item) => ({
           id: `HIST-${item.id}`,
           createdAt: item.createdAt.replace('T', ' ').slice(0, 19),
-          moduleCode: item.moduleCode as any,
+          moduleCode: item.moduleCode as AuditRecord['moduleCode'],
           moduleName: item.moduleName,
           actionType: item.actionType,
           targetType: item.targetType || '시스템',
@@ -31,7 +31,7 @@ export function AdminHistory() {
           before: item.before || '-',
           after: item.after || '-',
           summary: item.summary || '-',
-          result: (item.result as any) || '성공',
+          result: item.result === '실패' || item.result === '진행 중' ? item.result : '성공',
           ip: item.ip || '-',
           client: item.client || '-',
           relatedPath: item.requestPath || '/admin/dashboard',
@@ -47,7 +47,7 @@ export function AdminHistory() {
   }
 
   useEffect(() => {
-    void fetchBackendLogs()
+    const initialLoad = window.setTimeout(() => void fetchBackendLogs(), 0)
     const reload = () => {
       setRecords(getAuditRecords())
       void fetchBackendLogs()
@@ -55,6 +55,7 @@ export function AdminHistory() {
     window.addEventListener(AUDIT_EVENT, reload)
     window.addEventListener('storage', reload)
     return () => {
+      window.clearTimeout(initialLoad)
       window.removeEventListener(AUDIT_EVENT, reload)
       window.removeEventListener('storage', reload)
     }

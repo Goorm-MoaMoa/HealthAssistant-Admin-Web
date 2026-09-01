@@ -66,6 +66,7 @@ export function AdminInquiries() {
         const loaded = page.content.map(mapApiInquiry)
         setInquiries(loaded)
         setSelectedInquiryId(loaded[0]?.id ?? '')
+        setDraftInquiry(loaded[0] ? createDraft(loaded[0]) : { memo: '', response: '', status: '대기' })
         setLoadError('')
       })
       .catch((error) => {
@@ -91,12 +92,6 @@ export function AdminInquiries() {
   }, [inquiries, searchTerm, statusFilter])
 
   const selectedInquiry = inquiries.find((inquiry) => inquiry.id === selectedInquiryId) ?? null
-
-  useEffect(() => {
-    if (selectedInquiry) {
-      setDraftInquiry(createDraft(selectedInquiry))
-    }
-  }, [selectedInquiryId])
 
   function updateDraft(updates: Partial<InquiryDraft>) {
     setDraftInquiry((currentDraft) => ({ ...currentDraft, ...updates }))
