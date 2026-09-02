@@ -1,4 +1,4 @@
-﻿export interface ApiResponse<T> {
+export interface ApiResponse<T> {
   status: number
   message: string
   data: T
@@ -380,4 +380,68 @@ export function sendAdminManualCoaching(input: {
 
 export function getAdminCoachingStats(signal?: AbortSignal) {
   return adminRequest<{ totalCount: number }>('/api/admin/coaching/stats', { signal })
+}
+
+// ── 에러 및 장애 로그 관리 API ──
+
+export interface ErrorLogApiRecord {
+  errorId: number
+  errorCode: string
+  errorType: string
+  message: string
+  stackTrace?: string
+  requestMethod: string
+  requestPath: string
+  requestIp: string
+  userAgent?: string
+  userEmail?: string
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'
+  status: 'NEW' | 'INVESTIGATING' | 'RESOLVED'
+  assignedTo?: string
+  memo?: string
+  resolvedAt?: string
+  createdAt: string
+}
+
+export function getAdminErrorLogs(params?: {
+  severity?: string
+  status?: string
+  page?: number
+  size?: number
+}, signal?: AbortSignal) {
+  const query = new URLSearchParams()
+  if (params?.severity && params.severity !== 'ALL') query.append('severity', params.severity)
+  if (params?.status && params.status !== 'ALL') query.append('status', params.status)
+  query.append('page', String(params?.page ?? 0))
+  query.append('size', String(params?.size ?? 50))
+  return adminRequest<PageResponse<ErrorLogApiRecord>>(`/api/admin/errors?${query.toString()}`, { signal })
+}
+
+export function getAdminErrorDetail(errorId: number, signal?: AbortSignal) {
+  return adminRequest<ErrorLogApiRecord>(`/api/admin/errors/${errorId}`, { signal })
+}
+
+export function updateAdminErrorStatus(errorId: number, status: string) {
+  return adminRequest<ErrorLogApiRecord>(`/api/admin/errors/${errorId}/status`, {
+    method: 'PUT',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export function assignAdminError(errorId: number, assignedTo: string) {
+  return adminRequest<ErrorLogApiRecord>(`/api/admin/errors/${errorId}/assign`, {
+    method: 'PUT',
+    body: JSON.stringify({ assignedTo }),
+  })
+}
+
+export function updateAdminErrorMemo(errorId: number, memo: string) {
+  return adminRequest<ErrorLogApiRecord>(`/api/admin/errors/${errorId}/memo`, {
+    method: 'PUT',
+    body: JSON.stringify({ memo }),
+  })
+}
+
+export function getAdminErrorStats(signal?: AbortSignal) {
+  return adminRequest<Record<string, any>>('/api/admin/errors/stats', { signal })
 }
