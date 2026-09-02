@@ -102,18 +102,6 @@ function App() {
 
   const CurrentPage = useMemo(() => routeMap[currentPath], [currentPath])
 
-const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> = {
-  '/admin/dashboard': { code: 'A-01', name: '대시보드' },
-  '/admin/inquiries': { code: 'A-02', name: '문의/신고 관리' },
-  '/admin/errors': { code: 'A-03', name: '오류 로그 관리' },
-  '/admin/notices': { code: 'A-04', name: '공지사항 관리' },
-  '/admin/users': { code: 'A-05', name: '사용자 관리' },
-  '/admin/accounts': { code: 'A-07', name: '관리자 계정 및 권한' },
-  '/admin/coaching': { code: 'A-08', name: '코칭 콘텐츠 관리' },
-  '/admin/push': { code: 'A-09', name: '푸시알림 관리' },
-  '/admin/service-settings': { code: 'A-10', name: '서비스 설정' },
-  '/admin/history': { code: 'A-11', name: '작업 이력 관리' },
-}
 
   function navigateTo(path: AdminPath) {
     const isSuper = Boolean(adminRoles && adminRoles.length > 0 && adminRoles.some((r) => r === 'SUPER_ADMIN' || r === 'ROLE_SUPER_ADMIN'))
@@ -130,48 +118,12 @@ const routeModuleMap: Record<AdminPath, { code: `A-${string}`; name: string }> =
     setPreviousPath(currentPath)
     window.history.pushState({}, '', path)
     setCurrentPath(path)
-
-    const meta = routeModuleMap[path]
-    if (meta) {
-      appendAuditRecord({
-        moduleCode: meta.code,
-        moduleName: meta.name,
-        actionType: '메뉴 접근 (READ)',
-        targetType: '화면 메뉴',
-        targetId: path,
-        targetName: `${meta.name} 메뉴`,
-        before: '-',
-        after: '페이지 조회',
-        summary: `${meta.name} 메뉴 페이지 접근 (READ)`,
-        relatedPath: path,
-        requestMethod: 'GET',
-        requestPath: path,
-      })
-    }
   }
 
   function navigateBack() {
     const target = previousPath || '/admin/dashboard'
     window.history.pushState({}, '', target)
     setCurrentPath(target)
-    
-    const meta = routeModuleMap[target]
-    if (meta) {
-      appendAuditRecord({
-        moduleCode: meta.code,
-        moduleName: meta.name,
-        actionType: '메뉴 접근 (READ)',
-        targetType: '화면 메뉴',
-        targetId: target,
-        targetName: `${meta.name} 메뉴`,
-        before: '-',
-        after: '페이지 뒤로가기 조회',
-        summary: `${meta.name} 메뉴 페이지 뒤로가기 접근 (READ)`,
-        relatedPath: target,
-        requestMethod: 'GET',
-        requestPath: target,
-      })
-    }
     setPreviousPath(null)
   }
 
