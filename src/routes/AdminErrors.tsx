@@ -101,13 +101,18 @@ export function AdminErrors() {
         await updateAdminErrorMemo(selectedError.errorId, editMemo.trim())
       }
 
+      const safeTargetName =
+        selectedError.message.length > 100
+          ? selectedError.message.slice(0, 97) + '...'
+          : selectedError.message
+
       appendAuditRecord({
         moduleCode: 'A-03',
         moduleName: '오류 로그 관리',
         actionType: '오류 처리 상태 및 조치 변경',
         targetType: '오류 로그',
         targetId: `ERR-${selectedError.errorId}`,
-        targetName: selectedError.message,
+        targetName: safeTargetName,
         before: selectedError.status,
         after: editStatus,
         summary: `담당자: ${editAssignee || '미배정'} / 상태: ${editStatus}`,
