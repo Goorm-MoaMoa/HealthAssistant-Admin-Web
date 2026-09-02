@@ -445,3 +445,41 @@ export function updateAdminErrorMemo(errorId: number, memo: string) {
 export function getAdminErrorStats(signal?: AbortSignal) {
   return adminRequest<Record<string, any>>('/api/admin/errors/stats', { signal })
 }
+// ── 푸시 알림 관리 API ──
+
+export interface PushNotificationApiRecord {
+  pushId: number
+  title: string
+  body: string
+  targetType: string
+  targetValue?: string
+  status: string
+  sentCount?: number
+  failedCount?: number
+  scheduledAt?: string
+  sentAt?: string
+  createdBy: string
+  createdAt: string
+}
+
+export interface PushSendRequestInput {
+  title: string
+  body: string
+  targetType: 'ALL' | 'USER'
+  targetValue?: string
+  scheduledAt?: string
+}
+
+export function getAdminPushHistory(signal?: AbortSignal, page = 0, size = 50) {
+  return adminRequest<PageResponse<PushNotificationApiRecord>>(
+    `/api/admin/push?page=${page}&size=${size}`,
+    { signal }
+  )
+}
+
+export function sendAdminPush(input: PushSendRequestInput) {
+  return adminRequest<PushNotificationApiRecord>('/api/admin/push', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
