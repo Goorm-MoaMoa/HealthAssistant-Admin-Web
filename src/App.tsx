@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AdminLayout } from './layouts/AdminLayout'
 import { menuPermissionMap } from './layouts/adminPermissions'
 import { AdminDashboard } from './routes/AdminDashboard'
@@ -15,6 +15,8 @@ import { AdminHistory } from './routes/AdminHistory'
 import { appendAuditRecord, setCurrentAdminEmail } from './state/adminAudit'
 import { endAdminSession, restoreAdminSession } from './auth/cognito'
 import { getCurrentAdmin } from './api/adminApi'
+import { useSessionTimeout } from './auth/sessionTimeout'
+import { SessionTimeoutModal } from './components/SessionTimeoutModal'
 import './App.css'
 import './styles/AdminShared.css'
 import './styles/AdminNotices.css'
@@ -134,8 +136,21 @@ function App() {
     setPreviousPath(null)
   }
 
-  function logoutAdmin() {
-    appendAuditRecord({ moduleCode: 'A-01', moduleName: '로그인 및 인증', actionType: '관리자 로그아웃', targetType: '관리자 계정', targetId: 'current-admin', targetName: '관리자', before: '로그인', after: '로그아웃', summary: '관리자 로그아웃', relatedPath: '/admin/dashboard', requestMethod: 'POST', requestPath: '/admin/logout' })
+  const handleLogout = useCallback(() => {
+    appendAuditRecord({
+      moduleCode: 'A-01',
+      moduleName: '로그인 및 인증',
+      actionType: '관리자 로그아웃',
+      targetType: '관리자 계정',
+      targetId: 'current-admin',
+      targetName: '관리자',
+      before: '로그인',
+      after: '로그아웃',
+      summary: '관리자 로그아웃',
+      relatedPath: '/admin/dashboard',
+      requestMethod: 'POST',
+      requestPath: '/admin/logout',
+    })
     void endAdminSession()
     setAdminPermissions([])
     setAdminRoles([])
@@ -143,7 +158,13 @@ function App() {
     setCurrentPath('/admin/dashboard')
     setPreviousPath(null)
     window.history.replaceState({}, '', '/admin/login')
-  }
+    setIsLoggedIn(false)
+  }, [])
+
+  const { showWarningModal, remainingSeconds, extendSession } = useSessionTimeout(
+    isLoggedIn,
+    handleLogout
+  )
 
   if (isCheckingSession) {
     return <main className="login-page">로그인 상태를 확인하고 있습니다.</main>
@@ -173,20 +194,27 @@ function App() {
   }
 
   return (
-    <AdminLayout
-      currentPath={currentPath}
-      previousPath={previousPath}
-      permissions={adminPermissions}
-      roles={adminRoles}
-      onNavigate={navigateTo}
-      onBack={navigateBack}
-      onLogout={() => {
-        logoutAdmin()
-        setIsLoggedIn(false)
-      }}
-    >
-      <CurrentPage />
-    </AdminLayout>
+    <>
+      <AdminLayout
+        currentPath={currentPath}
+        previousPath={previousPath}
+        permissions={adminPermissions}
+        roles={adminRoles}
+        onNavigate={navigateTo}
+        onBack={navigateBack}
+        onLogout={handleLogout}
+      >
+        <CurrentPage />
+      </AdminLayout>
+
+      {showWarningModal && (
+        <SessionTimeoutModal
+          remainingSeconds={remainingSeconds}
+          onExtend={extendSession}
+          onLogout={handleLogout}
+        />
+      )}
+    </>
   )
 }
 

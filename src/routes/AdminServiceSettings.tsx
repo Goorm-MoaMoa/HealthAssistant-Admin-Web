@@ -7,6 +7,10 @@ import {
   getMaintenanceSchedules,
   createMaintenanceSchedule,
 } from '../api/adminApi'
+import {
+  getSessionTimeoutMinutes,
+  setSessionTimeoutMinutes,
+} from '../auth/sessionTimeout'
 import type {
   HealthCheckResult,
   MaintenanceScheduleRecord,
@@ -96,6 +100,28 @@ export function AdminServiceSettings() {
   })
   const [error, setError] = useState('')
   const duration = formatDuration(draft.startTime, draft.endTime)
+  const [sessionTimeoutMinutes, setSessionTimeoutMinutesState] = useState(getSessionTimeoutMinutes)
+
+  function handleSaveSessionTimeout(newMinutes: number) {
+    const oldMinutes = sessionTimeoutMinutes
+    setSessionTimeoutMinutes(newMinutes)
+    setSessionTimeoutMinutesState(newMinutes)
+    appendAuditRecord({
+      moduleCode: 'A-10',
+      moduleName: '서비스 설정',
+      actionType: '세션 만료 설정 변경',
+      targetType: '보안 정책',
+      targetId: 'ADMIN-SESSION-TIMEOUT',
+      targetName: '관리자 세션 만료 시간',
+      before: `${oldMinutes}분`,
+      after: `${newMinutes}분`,
+      summary: `관리자 비활동 자동 세션 만료 시간을 ${oldMinutes}분에서 ${newMinutes}분으로 변경`,
+      relatedPath: '/admin/service-settings',
+      requestMethod: 'PUT',
+      requestPath: '/admin/service-settings',
+    })
+    alert(`관리자 세션 만료 시간이 ${newMinutes}분으로 적용되었습니다.`)
+  }
 
   useEffect(() => {
     getServiceSettingApi()
@@ -844,6 +870,37 @@ export function AdminServiceSettings() {
               </b>
             </div>
           ))}
+        </article>
+        <article>
+          <h3>4. 관리자 세션 만료 설정 (ISMS-P)</h3>
+          <div style={{ marginTop: '12px' }}>
+            <span style={{ fontSize: '13px', color: '#6b7280' }}>비활동 시 자동 로그아웃 시간</span>
+            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+              {[15, 30, 60].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => handleSaveSessionTimeout(mins)}
+                  style={{
+                    flex: 1,
+                    padding: '8px 0',
+                    borderRadius: '6px',
+                    border: sessionTimeoutMinutes === mins ? '2px solid #1f2937' : '1px solid #d1d5db',
+                    background: sessionTimeoutMinutes === mins ? '#1f2937' : '#fff',
+                    color: sessionTimeoutMinutes === mins ? '#fff' : '#374151',
+                    fontWeight: sessionTimeoutMinutes === mins ? 800 : 500,
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  {mins}분 {mins === 30 ? '(권장)' : ''}
+                </button>
+              ))}
+            </div>
+            <p style={{ fontSize: '12px', color: '#6b7280', margin: '14px 0 0', lineHeight: 1.5 }}>
+              마우스/키보드 입력이 없을 경우 설정된 시간 후 자동으로 안전하게 로그아웃되며, 만료 60초 전 연장 팝업이 노출됩니다.
+            </p>
+          </div>
         </article>
       </div>
       <div className="notice-overview">
