@@ -15,7 +15,12 @@ import { AdminHistory } from './routes/AdminHistory'
 import { appendAuditRecord, setCurrentAdminEmail } from './state/adminAudit'
 import { endAdminSession, restoreAdminSession } from './auth/cognito'
 import { getCurrentAdmin } from './api/adminApi'
-import { useSessionTimeout } from './auth/sessionTimeout'
+import {
+  useSessionTimeout,
+  isSessionExpired,
+  clearLastActivityTimestamp,
+  setLastActivityTimestamp,
+} from './auth/sessionTimeout'
 import { SessionTimeoutModal } from './components/SessionTimeoutModal'
 import './App.css'
 import './styles/AdminShared.css'
@@ -75,6 +80,16 @@ function App() {
 
     async function checkSession() {
       try {
+        // 1. 마지막 활동 시간으로부터 세션 만료 시간(기본 30분)이 초과되었는지 먼저 검사
+        if (isSessionExpired()) {
+          console.log('[SESSION] 마지막 활동 시점으로부터 세션 만료 시간이 초과되어 자동 로그아웃 처리합니다.')
+          localStorage.removeItem('adminAccessToken')
+          clearLastActivityTimestamp()
+          await endAdminSession()
+          if (active) setIsLoggedIn(false)
+          return
+        }
+
         const restored = await restoreAdminSession()
         if (restored) {
           const adminData = await getCurrentAdmin()
@@ -83,6 +98,7 @@ function App() {
             setAdminPermissions(adminData.permissions || [])
             setAdminRoles(adminData.roles || [])
             if (adminData.email) setCurrentAdminEmail(adminData.email)
+            setLastActivityTimestamp() // 세션 복원 성공 시 활동 시간 갱신
             console.log('[DEBUG] 세션복원 - roles:', adminData.roles, 'permissions:', adminData.permissions)
           }
         }
@@ -90,6 +106,7 @@ function App() {
       } catch (err) {
         console.error('[DEBUG] 세션복원 실패:', err)
         localStorage.removeItem('adminAccessToken')
+        clearLastActivityTimestamp()
         if (active) setIsLoggedIn(false)
       } finally {
         if (active) setIsCheckingSession(false)
@@ -151,6 +168,7 @@ function App() {
       requestMethod: 'POST',
       requestPath: '/admin/logout',
     })
+    clearLastActivityTimestamp()
     void endAdminSession()
     setAdminPermissions([])
     setAdminRoles([])
@@ -186,6 +204,7 @@ function App() {
           } catch (err) {
             console.error('[DEBUG] 로그인 후 getCurrentAdmin 실패:', err)
           }
+          setLastActivityTimestamp()
           resetNavigationToDashboard()
           setIsLoggedIn(true)
         }}
