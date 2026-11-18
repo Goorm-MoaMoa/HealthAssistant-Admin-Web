@@ -30,6 +30,10 @@ export interface AdminApiUser {
 export interface AdminStatistics {
   totalUsers: number
   activeUsers: number
+  totalNormalUsers: number
+  activeNormalUsers: number
+  totalAdmins: number
+  activeAdmins: number
   totalAnalysisResults: number
   todayAnalysisResults: number
   totalCoachingMessages: number

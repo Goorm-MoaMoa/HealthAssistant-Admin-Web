@@ -21,16 +21,32 @@ export function AdminDashboard() {
     return () => controller.abort()
   }, [])
 
-  const metrics = [
-    { label: '전체 사용자', value: statistics?.totalUsers.toLocaleString() ?? '-' },
-    { label: '활성 사용자', value: statistics?.activeUsers.toLocaleString() ?? '-' },
-    { label: '오늘 건강 분석', value: statistics?.todayAnalysisResults.toLocaleString() ?? '-' },
+  const userMetrics = [
+    { label: '일반 사용자', value: statistics?.totalNormalUsers?.toLocaleString() ?? '-' },
+    { label: '활성 사용자', value: statistics?.activeNormalUsers?.toLocaleString() ?? '-' },
+    { label: '오늘 건강 분석', value: statistics?.todayAnalysisResults?.toLocaleString() ?? '-' },
+  ]
+
+  const adminMetrics = [
+    { label: '전체 관리자', value: statistics?.totalAdmins?.toLocaleString() ?? '-' },
+    { label: '활성 관리자', value: statistics?.activeAdmins?.toLocaleString() ?? '-' },
   ]
 
   return (
     <>
+      <h2 style={{ marginBottom: '0.5rem', fontSize: '1rem', color: '#666' }}>사용자 현황</h2>
       <div className="metric-grid">
-        {metrics.map((metric) => (
+        {userMetrics.map((metric) => (
+          <article key={metric.label}>
+            <span>{metric.label}</span>
+            <strong>{metric.value}</strong>
+          </article>
+        ))}
+      </div>
+
+      <h2 style={{ marginTop: '1.5rem', marginBottom: '0.5rem', fontSize: '1rem', color: '#666' }}>관리자 현황</h2>
+      <div className="metric-grid">
+        {adminMetrics.map((metric) => (
           <article key={metric.label}>
             <span>{metric.label}</span>
             <strong>{metric.value}</strong>
