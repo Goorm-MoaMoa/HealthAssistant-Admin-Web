@@ -126,7 +126,7 @@ function App() {
     const isSuper = Boolean(adminRoles && adminRoles.length > 0 && adminRoles.some((r) => r === 'SUPER_ADMIN' || r === 'ROLE_SUPER_ADMIN'))
     const reqPerms = menuPermissionMap[path]
 
-    if (!isSuper && reqPerms && reqPerms.length > 0 && adminPermissions.length > 0) {
+    if (!isSuper && adminRoles.length > 0 && reqPerms && reqPerms.length > 0) {
       const hasPerm = reqPerms.some((perm) => adminPermissions.includes(perm))
       if (!hasPerm) {
         alert('해당 메뉴에 대한 접근 권한이 없습니다.')

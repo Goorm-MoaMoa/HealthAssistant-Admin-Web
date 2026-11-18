@@ -164,6 +164,67 @@ export function updateAdminUserPermissionsApi(userId: string, permissions: strin
   })
 }
 
+export interface CognitoMismatchRelatedCounts {
+  notices: number
+  inquiries: number
+  inquiryComments: number
+  inbodyRecords: number
+  wearableMetrics: number
+  analysisResults: number
+  fatigueRecords: number
+  coachingMessages: number
+}
+
+export interface RdsMismatchUser {
+  userId: string
+  email: string
+  nickname: string | null
+  status: string | null
+  roles: string[] | null
+  mismatchType: 'MISSING_IN_COGNITO' | 'UUID_SUB_MISMATCH' | string
+  cognitoSub: string | null
+  cognitoUsername: string | null
+  cognitoEnabled: boolean | null
+  cognitoStatus: string | null
+  relatedCounts: CognitoMismatchRelatedCounts
+}
+
+export interface CognitoOnlyUser {
+  cognitoSub: string | null
+  cognitoUsername: string
+  email: string | null
+  enabled: boolean | null
+  cognitoStatus: string | null
+}
+
+export interface CognitoMismatchReport {
+  totalRdsUsers: number
+  totalCognitoUsers: number
+  missingInCognitoCount: number
+  uuidSubMismatchCount: number
+  onlyInCognitoCount: number
+  rdsMismatches: RdsMismatchUser[]
+  onlyInCognito: CognitoOnlyUser[]
+}
+
+export interface AdminDeleteUserResult {
+  userId: string
+  email: string
+  reassignedNotices: number
+  reassignedInquiryComments: number
+  reassignedToUserId: string | null
+}
+
+export function getCognitoMismatchReportApi(signal?: AbortSignal) {
+  return adminRequest<CognitoMismatchReport>('/api/admin/users/cognito-mismatch', { signal })
+}
+
+export function deleteAdminUserApi(userId: string) {
+  return adminRequest<AdminDeleteUserResult>(`/api/admin/users/${userId}`, {
+    method: 'DELETE',
+  })
+}
+
 export function getAdminInquiries(signal?: AbortSignal, size = 200) {
   return adminRequest<PageResponse<InquiryApiRecord>>(`/api/inquiries/admin?page=0&size=${size}&sort=createdAt,desc`, { signal })
 }

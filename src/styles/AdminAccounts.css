@@ -504,6 +504,67 @@
   margin-right: 8px;
 }
 
+.audit-summary-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin-bottom: 18px;
+}
+
+.audit-summary-grid article {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 7px;
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.audit-summary-grid span {
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.audit-summary-grid strong {
+  color: #111827;
+  font-size: 20px;
+}
+
+.cognito-audit-table .account-table-head,
+.cognito-audit-table .account-table-row {
+  grid-template-columns: 155px minmax(200px, 1.35fr) 150px minmax(180px, 1.1fr) 105px;
+}
+
+.cognito-audit-table .account-table-row > span {
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: center;
+  text-align: left;
+}
+
+.cognito-audit-table .account-table-row > span:last-child {
+  align-items: center;
+  text-align: center;
+}
+
+.cognito-audit-table small {
+  color: #6b7280;
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.danger-action {
+  background: #fef2f2 !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+
+.danger-action:hover:not(:disabled) {
+  background: #fee2e2 !important;
+}
+
 .sr-only {
   height: 1px;
   margin: -1px;

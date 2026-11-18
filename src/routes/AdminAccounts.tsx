@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   createAdminAccountApi,
+  deleteAdminUserApi,
   getAdminUsers,
+  getCognitoMismatchReportApi,
   updateAdminUserPermissionsApi,
   updateAdminUserRoles,
   updateAdminUserStatus,
   type AdminApiUser,
+  type CognitoMismatchReport,
+  type RdsMismatchUser,
 } from '../api/adminApi'
 import { appendAuditRecord } from '../state/adminAudit'
 
@@ -13,12 +17,16 @@ type AdminRole = '최고 관리자' | '운영 관리자' | '고객 지원' | '�
 type AdminStatus = '활성' | '비활성' | '탈퇴'
 type Permission =
   | '대시보드 조회'
+  | '문의/신고 관리'
+  | '로그 관리'
   | '공지사항 관리'
   | '사용자 관리'
+  | '관리자 계정 및 권한'
+  | '코칭 콘텐츠 관리'
+  | '푸시알림 관리'
   | '시스템 관리'
-  | '로그 관리'
   | '작업 이력 조회'
-type AccountMode = 'list' | 'detail' | 'register' | 'permissions' | 'edit' | 'result' | 'history'
+type AccountMode = 'list' | 'detail' | 'register' | 'permissions' | 'edit' | 'result' | 'history' | 'cognito-audit'
 
 interface AdminAccount {
   id: string
@@ -47,7 +55,7 @@ interface AccountDraft {
 interface AdminHistory {
   id: number
   createdAt: string
-  actionType: '관리자 등록' | '권한 변경' | '상태 변경'
+  actionType: '관리자 등록' | '권한 변경' | '상태 변경' | '계정 삭제'
   targetId: string
   targetName: string
   targetEmail: string
@@ -58,21 +66,57 @@ interface AdminHistory {
 
 const permissions: Permission[] = [
   '대시보드 조회',
+  '문의/신고 관리',
+  '로그 관리',
   '공지사항 관리',
   '사용자 관리',
+  '관리자 계정 및 권한',
+  '코칭 콘텐츠 관리',
+  '푸시알림 관리',
   '시스템 관리',
-  '로그 관리',
   '작업 이력 조회',
 ]
+
+const permissionCodeMap: Record<Permission, string> = {
+  '대시보드 조회': 'DASHBOARD_READ',
+  '문의/신고 관리': 'INQUIRY_MANAGE',
+  '로그 관리': 'ERROR_LOG_MANAGE',
+  '공지사항 관리': 'NOTICE_MANAGE',
+  '사용자 관리': 'USER_MANAGE',
+  '관리자 계정 및 권한': 'ADMIN_ACCOUNT_MANAGE',
+  '코칭 콘텐츠 관리': 'COACHING_MANAGE',
+  '푸시알림 관리': 'PUSH_MANAGE',
+  '시스템 관리': 'SERVICE_SETTING',
+  '작업 이력 조회': 'AUDIT_LOG_READ',
+}
+
+const codeToPermissionMap: Record<string, Permission> = Object.fromEntries(
+  permissions.map((label) => [permissionCodeMap[label], label]),
+) as Record<string, Permission>
 
 const roleOptions: AdminRole[] = ['최고 관리자', '운영 관리자', '고객 지원', '모니터링']
 const statusOptions: AdminStatus[] = ['활성', '비활성', '탈퇴']
 
 const rolePermissions: Record<AdminRole, Permission[]> = {
   '최고 관리자': [...permissions],
-  '운영 관리자': ['대시보드 조회', '공지사항 관리', '사용자 관리', '시스템 관리', '작업 이력 조회'],
-  '고객 지원': ['대시보드 조회', '사용자 관리', '작업 이력 조회'],
-  모니터링: ['대시보드 조회', '로그 관리', '작업 이력 조회'],
+  '운영 관리자': [
+    '대시보드 조회',
+    '문의/신고 관리',
+    '공지사항 관리',
+    '사용자 관리',
+    '코칭 콘텐츠 관리',
+    '푸시알림 관리',
+    '시스템 관리',
+    '작업 이력 조회',
+  ],
+  '고객 지원': [
+    '대시보드 조회',
+    '문의/신고 관리',
+    '공지사항 관리',
+    '사용자 관리',
+    '작업 이력 조회',
+  ],
+  모니터링: ['대시보드 조회', '로그 관리', '시스템 관리', '작업 이력 조회'],
 }
 
 const roleCodes: Record<AdminRole, string> = {
@@ -83,10 +127,24 @@ const roleCodes: Record<AdminRole, string> = {
 }
 
 function roleFromCodes(roles: string[] | null): AdminRole {
-  if (roles?.includes('SUPER_ADMIN')) return '최고 관리자'
-  if (roles?.includes('CS_ADMIN')) return '고객 지원'
-  if (roles?.includes('MONITORING_ADMIN')) return '모니터링'
+  if (roles?.some((r) => r === 'SUPER_ADMIN' || r === 'ROLE_SUPER_ADMIN')) return '최고 관리자'
+  if (roles?.some((r) => r === 'CS_ADMIN' || r === 'ROLE_CS_ADMIN')) return '고객 지원'
+  if (roles?.some((r) => r === 'MONITORING_ADMIN' || r === 'ROLE_MONITORING_ADMIN')) return '모니터링'
   return '운영 관리자'
+}
+
+function parsePermissionsFromApi(rawPermissions: string[] | null, role: AdminRole): Permission[] {
+  if (role === '최고 관리자') {
+    return [...permissions]
+  }
+  if (!rawPermissions || rawPermissions.length === 0) {
+    return [...rolePermissions[role]]
+  }
+  const resolved = rawPermissions
+    .map((item) => codeToPermissionMap[item] ?? (permissions.includes(item as Permission) ? (item as Permission) : null))
+    .filter((item): item is Permission => item !== null)
+  const unique = Array.from(new Set(resolved))
+  return unique.length > 0 ? unique : [...rolePermissions[role]]
 }
 
 function mapApiAccount(user: AdminApiUser): AdminAccount {
@@ -101,7 +159,7 @@ function mapApiAccount(user: AdminApiUser): AdminAccount {
     status: user.status === 'INACTIVE' || user.status === 'BANNED' ? '비활성' : user.status === 'WITHDRAWN' ? '탈퇴' : '활성',
     lastLoginAt: user.lastLoginAt?.replace('T', ' ').slice(0, 16) ?? '-',
     createdAt: user.createdAt?.replace('T', ' ').slice(0, 16) ?? '-',
-    permissions: [...rolePermissions[role]],
+    permissions: parsePermissionsFromApi(user.permissions, role),
   }
 }
 
@@ -187,6 +245,11 @@ export function AdminAccounts() {
   const [isRegistering, setIsRegistering] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [detailError, setDetailError] = useState('')
+  const [mismatchReport, setMismatchReport] = useState<CognitoMismatchReport | null>(null)
+  const [isLoadingAudit, setIsLoadingAudit] = useState(false)
+  const [auditError, setAuditError] = useState('')
+  const [deletingUserId, setDeletingUserId] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -233,12 +296,69 @@ export function AdminAccounts() {
   function goToList() {
     setMode('list')
     setFormError('')
+    setDetailError('')
   }
 
   function openDetail(account: AdminAccount) {
     setSelectedId(account.id)
     setDraft(accountToDraft(account))
+    setDetailError('')
     setMode('detail')
+  }
+
+  async function openCognitoAudit() {
+    setMode('cognito-audit')
+    setAuditError('')
+    setIsLoadingAudit(true)
+    try {
+      const report = await getCognitoMismatchReportApi()
+      setMismatchReport(report)
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : 'Cognito 정합성 리포트를 불러오지 못했습니다.')
+    } finally {
+      setIsLoadingAudit(false)
+    }
+  }
+
+  async function deleteRdsAccount(userId: string, displayName: string, email: string, returnMode: 'list' | 'cognito-audit') {
+    if (!window.confirm(`'${displayName}' (${email}) 계정을 RDS에서 영구 삭제하시겠습니까?\n작성된 공지사항 및 문의 답변은 활성 최고 관리자에게 승계됩니다.`)) {
+      return
+    }
+    setDeletingUserId(userId)
+    setDetailError('')
+    setAuditError('')
+    try {
+      const res = await deleteAdminUserApi(userId)
+      const createdAt = currentDateTime()
+      setAccounts((current) => current.filter((account) => account.id !== userId))
+      setHistories((current) => [{
+        id: Math.max(...current.map((history) => history.id), 0) + 1,
+        createdAt: `${createdAt}:00`,
+        actionType: '계정 삭제',
+        targetId: userId,
+        targetName: displayName,
+        targetEmail: email,
+        detail: `RDS 영구 삭제 (공지 이관 ${res.reassignedNotices}건, 답변 이관 ${res.reassignedInquiryComments}건)`,
+        operator: '현재 관리자',
+        operatorEmail: '-',
+      }, ...current])
+      if (returnMode === 'cognito-audit') {
+        const refreshed = await getCognitoMismatchReportApi()
+        setMismatchReport(refreshed)
+      } else {
+        setResultText(`${email} 계정이 RDS에서 영구 삭제되었습니다.`)
+        setMode('result')
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '계정 삭제에 실패했습니다.'
+      if (returnMode === 'cognito-audit') {
+        setAuditError(message)
+      } else {
+        setDetailError(message)
+      }
+    } finally {
+      setDeletingUserId('')
+    }
   }
 
   function startRegistration() {
@@ -308,15 +428,6 @@ export function AdminAccounts() {
     }))
   }
 
-const permissionCodeMap: Record<Permission, string> = {
-  '대시보드 조회': 'DASHBOARD_READ',
-  '공지사항 관리': 'NOTICE_MANAGE',
-  '사용자 관리': 'USER_MANAGE',
-  '시스템 관리': 'SERVICE_SETTING',
-  '로그 관리': 'ERROR_LOG_MANAGE',
-  '작업 이력 조회': 'AUDIT_LOG_READ',
-}
-
   async function saveAccount() {
     const createdAt = currentDateTime()
     const mappedPermCodes = draft.permissions.map((p) => permissionCodeMap[p]).filter(Boolean)
@@ -385,7 +496,7 @@ const permissionCodeMap: Record<Permission, string> = {
         </div>
         <div className="account-info-banner">관리자 계정의 권한 변경 및 주요 작업 이력이 저장됩니다.</div>
         <div className="history-filter-row">
-          <label><span>작업 유형</span><select value={historyType} onChange={(event) => setHistoryType(event.target.value)}><option>전체</option><option>관리자 등록</option><option>권한 변경</option><option>상태 변경</option></select></label>
+          <label><span>작업 유형</span><select value={historyType} onChange={(event) => setHistoryType(event.target.value)}><option>전체</option><option>관리자 등록</option><option>권한 변경</option><option>상태 변경</option><option>계정 삭제</option></select></label>
           <label><span>대상 관리자 / 작업자</span><input type="search" placeholder="이름/이메일 검색" value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} /></label>
           <button type="button" onClick={() => { setHistoryType('전체'); setHistorySearch('') }}>초기화</button>
         </div>
@@ -460,6 +571,65 @@ const permissionCodeMap: Record<Permission, string> = {
     )
   }
 
+  if (mode === 'cognito-audit') {
+    const mismatches: RdsMismatchUser[] = mismatchReport?.rdsMismatches ?? []
+    return (
+      <section className="content-panel admin-account-panel">
+        <div className="account-section-heading">
+          <div><span>A-07-9</span><h2>Cognito ↔ RDS 계정 정합성 감사</h2></div>
+          <div className="account-heading-actions">
+            <button className="secondary-inline-action" type="button" onClick={openCognitoAudit} disabled={isLoadingAudit}>새로고침</button>
+            <button className="secondary-inline-action" type="button" onClick={goToList}>목록으로</button>
+          </div>
+        </div>
+        {mismatchReport && (
+          <div className="audit-summary-grid">
+            <article><span>RDS 전체 계정</span><strong>{mismatchReport.totalRdsUsers}</strong></article>
+            <article><span>Cognito 전체 계정</span><strong>{mismatchReport.totalCognitoUsers}</strong></article>
+            <article><span>Cognito 미존재</span><strong>{mismatchReport.missingInCognitoCount}</strong></article>
+            <article><span>UUID 불일치</span><strong>{mismatchReport.uuidSubMismatchCount}</strong></article>
+            <article><span>Cognito 단독 존재</span><strong>{mismatchReport.onlyInCognitoCount}</strong></article>
+          </div>
+        )}
+        {auditError && <p className="account-form-error" role="alert" style={{ color: '#e53e3e', margin: '0 0 14px', fontWeight: 'bold' }}>{auditError}</p>}
+        {isLoadingAudit ? (
+          <p className="empty-state">Cognito 사용자 목록과 RDS 계정을 대조하는 중입니다.</p>
+        ) : (
+          <div className="account-table cognito-audit-table" role="table" aria-label="불일치 계정 목록">
+            <div className="account-table-head" role="row">
+              <span>불일치 유형</span><span>이메일 / ID</span><span>이름 / 역할</span><span>연관 데이터</span><span>작업</span>
+            </div>
+            {mismatches.map((item) => (
+              <div className="account-table-row" role="row" key={item.userId}>
+                <span><em>{item.mismatchType}</em></span>
+                <span><strong>{item.email}</strong><small>{item.userId}{item.cognitoSub ? ` → ${item.cognitoSub}` : ''}</small></span>
+                <span><strong>{item.nickname ?? '-'}</strong><small>{item.roles?.join(', ') || 'USER'}</small></span>
+                <span>
+                  <small>
+                    공지 {item.relatedCounts.notices} · 문의 {item.relatedCounts.inquiries} · 답변 {item.relatedCounts.inquiryComments} · 분석 {item.relatedCounts.analysisResults}
+                  </small>
+                </span>
+                <span>
+                  <button
+                    className="danger-action"
+                    type="button"
+                    disabled={deletingUserId === item.userId}
+                    onClick={() => deleteRdsAccount(item.userId, item.nickname ?? item.email, item.email, 'cognito-audit')}
+                  >
+                    {deletingUserId === item.userId ? '삭제 중' : 'RDS 삭제'}
+                  </button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        {!isLoadingAudit && mismatches.length === 0 && !auditError && (
+          <p className="empty-state">RDS와 Cognito 간 불일치 계정이 없습니다.</p>
+        )}
+      </section>
+    )
+  }
+
   if (mode === 'detail' && selectedAccount) {
     return (
       <section className="content-panel admin-account-panel">
@@ -476,7 +646,18 @@ const permissionCodeMap: Record<Permission, string> = {
           </dl></section>
           <section className="account-detail-card permission-summary"><h3>권한 요약</h3>{permissions.map((permission) => <div key={permission}><span>{permission}</span><strong>{selectedAccount.permissions.includes(permission) ? 'O' : 'X'}</strong></div>)}</section>
         </div>
-        <div className="detail-actions account-form-actions"><button type="button" onClick={startEdit}>권한 및 상태 변경</button></div>
+        {detailError && <p className="account-form-error" role="alert" style={{ color: '#e53e3e', margin: '12px 0 0', fontWeight: 'bold' }}>{detailError}</p>}
+        <div className="detail-actions account-form-actions">
+          <button
+            className="danger-action"
+            type="button"
+            disabled={deletingUserId === selectedAccount.id}
+            onClick={() => deleteRdsAccount(selectedAccount.id, selectedAccount.name, selectedAccount.email, 'list')}
+          >
+            {deletingUserId === selectedAccount.id ? '삭제 중...' : 'RDS 계정 삭제'}
+          </button>
+          <button type="button" onClick={startEdit}>권한 및 상태 변경</button>
+        </div>
       </section>
     )
   }
@@ -485,7 +666,10 @@ const permissionCodeMap: Record<Permission, string> = {
     <section className="content-panel admin-account-panel">
       <div className="account-section-heading">
         <div><span>A-07-1</span><h2>관리자 계정 관리</h2></div>
-        <div className="account-heading-actions"><button className="primary-action" type="button" onClick={startRegistration}>＋ 관리자 등록</button></div>
+        <div className="account-heading-actions">
+          <button className="secondary-inline-action" type="button" onClick={openCognitoAudit}>Cognito 정합성 감사</button>
+          <button className="primary-action" type="button" onClick={startRegistration}>＋ 관리자 등록</button>
+        </div>
       </div>
       <div className="account-search"><label><span className="sr-only">관리자 검색</span><input type="search" placeholder="이름/이메일 검색" value={searchTerm} onChange={(event) => { setSearchTerm(event.target.value); setPage(1) }} /></label></div>
       <div className="account-table account-list-table" role="table" aria-label="관리자 계정 목록">
